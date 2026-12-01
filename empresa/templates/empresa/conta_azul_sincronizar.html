@@ -71,6 +71,7 @@
           </p>
         </fieldset>
         <button type="submit" class="btn btn-primary">Sincronizar</button>
+        <a href="{% url 'empresa:conta_azul_conferencia_grupos' empresa.pk %}?data_de={{ data_de_str }}&data_ate={{ data_ate_str }}" class="btn btn-outline-warning">Conferir por grupo</a>
         <a href="{% url 'dashboard:index' %}" class="btn btn-outline-secondary">Ir ao dashboard</a>
       </form>
     </div>

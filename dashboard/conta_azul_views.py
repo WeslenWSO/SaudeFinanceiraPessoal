@@ -26,6 +26,7 @@ from django.views.decorators.http import require_GET, require_POST
 from dashboard.conta_azul.dashboards import montar_dashboard_por_tipo
 from dashboard.services.montar_visao_geral import REGIMES, montar_visao_geral, visao_financeira_vazia
 from dashboard.conta_azul.client import ContaAzulAPIError, ContaAzulClient
+from dashboard.conta_azul.conferencia_grupos import conferir_grupos_mes
 from dashboard.conta_azul.config import gravar_tokens, limpar_tokens, obter_ou_criar_config
 from dashboard.conta_azul.oauth import (
     BOOKMARKLET_CONTA_AZUL,
@@ -510,6 +511,78 @@ def _ctx_conta_azul_sincronizar(
         'sync_flags': flags,
         'receitas_todos_status': receitas_todos_status,
     }
+
+
+@login_required
+def conta_azul_conferencia_grupos(request, pk):
+    """Conta Azul × SF — totais por grupo (pagas no período)."""
+    empresa = get_object_or_404(Empresa, pk=pk)
+    if not _empresa_autorizada(request, empresa):
+        messages.error(request, 'Sem permissão.')
+        return redirect('empresa:lista')
+
+    hoje = date.today()
+    config = obter_ou_criar_config(empresa)
+    de_str = request.GET.get('data_de') or request.POST.get('data_de')
+    ate_str = request.GET.get('data_ate') or request.POST.get('data_ate')
+    padrao_de, padrao_ate = periodo_sync_padrao(hoje)
+    try:
+        data_de, data_ate = parse_periodo_sync(de_str, ate_str, hoje=hoje)
+    except ValueError as exc:
+        data_de, data_ate = padrao_de, padrao_ate
+        if request.method == 'POST':
+            messages.error(request, str(exc))
+
+    if request.method == 'POST' and request.POST.get('acao') == 'sincronizar':
+        if not config.tem_refresh_token():
+            messages.error(request, 'Conecte o Conta Azul antes de sincronizar.')
+        else:
+            _disparar_sync_conta_azul(
+                empresa.pk,
+                {
+                    'cadastros': True,
+                    'receitas': False,
+                    'despesas': True,
+                    'transferencias': False,
+                    'vendas': False,
+                    'nfse_prestador': False,
+                    'data_de': data_de,
+                    'data_ate': data_ate,
+                },
+            )
+            messages.info(
+                request,
+                'Reimportação de despesas iniciada (com cadastros). '
+                'Aguarde 2–3 minutos e atualize esta página.',
+            )
+        return redirect(
+            f"{reverse('empresa:conta_azul_conferencia_grupos', kwargs={'pk': pk})}"
+            f'?data_de={data_de.isoformat()}&data_ate={data_ate.isoformat()}'
+        )
+
+    conferencia = None
+    erro_api = ''
+    if config.tem_refresh_token():
+        try:
+            conferencia = conferir_grupos_mes(empresa, data_de=data_de, data_ate=data_ate)
+        except ContaAzulAPIError as exc:
+            erro_api = str(exc)
+    else:
+        erro_api = 'Conta Azul não conectada.'
+
+    return render(
+        request,
+        'empresa/conta_azul_conferencia_grupos.html',
+        {
+            'empresa': empresa,
+            'config': config,
+            'data_de': data_de,
+            'data_ate': data_ate,
+            'conferencia': conferencia,
+            'erro_api': erro_api,
+            'max_dias_sync': MAX_DIAS_SYNC_CONTA_AZUL,
+        },
+    )
 
 
 @login_required
