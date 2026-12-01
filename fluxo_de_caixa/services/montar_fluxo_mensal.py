@@ -521,10 +521,20 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
     emp_linhas.extend(emp_linhas_parcelas)
     linhas.extend(emp_linhas)
     total_emp = _somar_listas(total_emp_ca, total_emp_parcelas)
-    resultado_geral = [resultado_pos_dl[i] - total_emp[i] for i in range(n)]
+    total_saidas = _somar_listas(total_desp, total_inv, total_dl, total_emp)
+    resultado_geral = [total_rec[i] - total_saidas[i] for i in range(n)]
     linhas.append(
         _linha_planilha(
-            categoria='RESULTADO GERAL (após empréstimos)',
+            grupo='CONFERÊNCIA',
+            categoria='TOTAL SAÍDAS (D + I + L + E — pagas no mês)',
+            valores=total_saidas,
+            nivel='subtotal',
+            bloco='despesa',
+        )
+    )
+    linhas.append(
+        _linha_planilha(
+            categoria='RESULTADO GERAL (Receita − total saídas)',
             valores=resultado_geral,
             nivel='total',
             bloco='resultado',
@@ -569,7 +579,7 @@ def montar_grafico_planilha(linhas: list[dict], ano: int) -> dict:
             linhas, 'EMPRÉSTIMOS (parcelas do contrato)', nivel='subtotal',
         )
     resultado_geral = _valores_linha_planilha(
-        linhas, 'RESULTADO GERAL (após empréstimos)', nivel='total',
+        linhas, 'RESULTADO GERAL (Receita − total saídas)', nivel='total',
     )
 
     series = (
