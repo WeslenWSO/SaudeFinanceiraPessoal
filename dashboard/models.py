@@ -38,6 +38,9 @@ class ContaAzulConfig(models.Model):
     token_expira_em = models.DateTimeField(null=True, blank=True, verbose_name='Token expira em')
     oauth_state = models.CharField(max_length=64, blank=True, default='')
     conectado_em = models.DateTimeField(null=True, blank=True, verbose_name='Conectado em')
+    sync_msg_nivel = models.CharField(max_length=12, blank=True, default='')
+    sync_msg_texto = models.TextField(blank=True, default='')
+    sync_msg_em = models.DateTimeField(null=True, blank=True)
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
 

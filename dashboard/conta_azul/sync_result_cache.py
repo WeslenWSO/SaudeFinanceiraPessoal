@@ -14,11 +14,20 @@ def chave_mensagem_sync(empresa_id: int) -> str:
 def gravar_mensagem_sync(empresa_id: int, nivel: str, texto: str) -> None:
     if not texto:
         return
-    cache.set(
-        chave_mensagem_sync(empresa_id),
-        {'nivel': nivel or 'info', 'texto': texto},
-        _SYNC_MSG_TTL,
-    )
+    payload = {'nivel': nivel or 'info', 'texto': texto}
+    cache.set(chave_mensagem_sync(empresa_id), payload, _SYNC_MSG_TTL)
+    try:
+        from django.utils import timezone
+
+        from dashboard.models import ContaAzulConfig
+
+        ContaAzulConfig.objects.filter(empresa_id=empresa_id).update(
+            sync_msg_nivel=payload['nivel'],
+            sync_msg_texto=str(texto)[:8000],
+            sync_msg_em=timezone.now(),
+        )
+    except Exception:
+        pass
 
 
 def consumir_mensagem_sync(empresa_id: int) -> dict | None:
@@ -26,7 +35,23 @@ def consumir_mensagem_sync(empresa_id: int) -> dict | None:
     payload = cache.get(chave)
     if payload:
         cache.delete(chave)
-    return payload
+        return payload
+    try:
+        from dashboard.models import ContaAzulConfig
+
+        cfg = ContaAzulConfig.objects.filter(empresa_id=empresa_id).first()
+        if cfg and (cfg.sync_msg_texto or '').strip():
+            texto = cfg.sync_msg_texto.strip()
+            nivel = (cfg.sync_msg_nivel or 'info').strip() or 'info'
+            ContaAzulConfig.objects.filter(pk=cfg.pk).update(
+                sync_msg_nivel='',
+                sync_msg_texto='',
+                sync_msg_em=None,
+            )
+            return {'nivel': nivel, 'texto': texto}
+    except Exception:
+        pass
+    return None
 
 
 def aplicar_mensagem_sync_cache(request, empresa_id: int) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, TypeVar
 
@@ -86,6 +86,20 @@ _RE_DESC_NF = re.compile(r'(?:nota fiscal|\bnf\b)\s*[:#nº°]?\s*(\d+)', re.IGNO
 
 # Limite de GET /parcelas/{id} por execução (NSU em títulos pagos; evita timeout no Render).
 LIMITE_DETALHE_PARCELA_SYNC = 15
+# Conta Azul: data_vencimento_de..ate na busca com filtro de pagamento, máx. 365 dias.
+MAX_DIAS_JANELA_VENCIMENTO_CA_API = 365
+
+
+def _janela_vencimento_busca_com_pagamento(data_de: date, data_ate: date) -> tuple[date, date]:
+    """
+    Intervalo de vencimento aceito pela API quando se filtra por data de pagamento/recebimento
+    (máximo 365 dias — erro 400 se extrapolar).
+    """
+    if data_ate < data_de:
+        data_de, data_ate = data_ate, data_de
+    venc_ate = data_ate
+    venc_de = venc_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
+    return venc_de, venc_ate
 
 STATUS_DESPESA_MAP = {
     'EM_ABERTO': 'pendente',
@@ -166,6 +180,21 @@ def _valor_bruto_pago_item(item: dict) -> Decimal:
     if total > 0 and nao_pago == 0:
         return total
     return Decimal('0')
+
+
+def _valor_pago_cap_item(item: dict, *, status_local: str, valor_doc: Decimal) -> Decimal:
+    """Valor pago para CAP / fluxo de caixa — evita gravar R$ 0 em título quitado."""
+    if status_local != 'pago':
+        return Decimal('0')
+    vp = _total_pago_liquido_item(item)
+    if vp > 0:
+        return vp
+    bruto = _valor_bruto_pago_item(item)
+    if bruto > 0:
+        return bruto
+    if valor_doc > 0:
+        return valor_doc
+    return _parse_decimal(item.get('valor') or item.get('total'))
 
 
 def _total_pago_liquido_item(item: dict) -> Decimal:
@@ -1133,8 +1162,7 @@ def _params_busca_receitas(
     if por_recebimento:
         params['data_pagamento_de'] = data_de.isoformat()
         params['data_pagamento_ate'] = data_ate.isoformat()
-        venc_de = date(max(2000, data_de.year - 5), 1, 1)
-        venc_ate = date(data_ate.year + 1, 12, 31)
+        venc_de, venc_ate = _janela_vencimento_busca_com_pagamento(data_de, data_ate)
         params['data_vencimento_de'] = venc_de.isoformat()
         params['data_vencimento_ate'] = venc_ate.isoformat()
     else:
@@ -1302,13 +1330,12 @@ def _params_busca_despesas(
     *,
     por_pagamento: bool = False,
 ) -> dict:
-    """Monta filtros da API CA. Por pagamento usa janela ampla de vencimento (campo exigido pela API)."""
+    """Monta filtros da API CA. Por pagamento: vencimento obrigatório e limitado a 365 dias."""
     params: dict = {'pagina': 1, 'tamanho_pagina': 100}
     if por_pagamento:
         params['data_pagamento_de'] = data_de.isoformat()
         params['data_pagamento_ate'] = data_ate.isoformat()
-        venc_de = date(max(2000, data_de.year - 5), 1, 1)
-        venc_ate = date(data_ate.year + 1, 12, 31)
+        venc_de, venc_ate = _janela_vencimento_busca_com_pagamento(data_de, data_ate)
         params['data_vencimento_de'] = venc_de.isoformat()
         params['data_vencimento_ate'] = venc_ate.isoformat()
     else:
@@ -1422,7 +1449,7 @@ def importar_despesas(
             continue
         valor = _parse_decimal(item.get('valor') or item.get('total'))
         composicao = _composicao_valores_item(item)
-        valor_pago = _total_pago_liquido_item(item) if status_local == 'pago' else Decimal('0')
+        valor_pago = _valor_pago_cap_item(item, status_local=status_local, valor_doc=valor)
         data_pg = _data_pagamento_item(item, data_de)
         if somente_pagos and not data_pg:
             stats['ignorados_nao_pagos'] += 1

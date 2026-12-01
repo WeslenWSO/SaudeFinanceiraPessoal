@@ -69,6 +69,8 @@ def montar_opcoes_sync(
         'data_ate': data_ate,
         'receitas_somente_recebidos': not receitas_todos_status,
         'receitas_por_recebimento': not receitas_todos_status,
+        'despesas_por_pagamento': True,
+        'despesas_somente_pagos': True,
     }
 
 

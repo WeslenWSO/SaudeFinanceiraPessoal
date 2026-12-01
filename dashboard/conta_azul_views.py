@@ -86,25 +86,10 @@ from empresa.models import Empresa
 logger = logging.getLogger(__name__)
 
 
-def _executar_sync_conta_azul_em_background(empresa_id: int, opcoes: dict) -> None:
-    """Evita timeout HTTP no Render (sync pode levar vários minutos)."""
-    try:
-        empresa = Empresa.objects.get(pk=empresa_id)
-        resultado = sincronizar_conta_azul(empresa, **opcoes)
-        nivel, texto = mensagem_sync_para_usuario(resultado)
-        gravar_mensagem_sync(empresa_id, nivel, texto)
-    except ContaAzulAPIError as exc:
-        gravar_mensagem_sync(empresa_id, 'error', f'Conta Azul: {exc}')
-        logger.warning(
-            'Sync Conta Azul em background — API (empresa=%s): %s', empresa_id, exc
-        )
-    except Exception as exc:
-        gravar_mensagem_sync(
-            empresa_id,
-            'error',
-            f'Sincronização Conta Azul falhou: {exc}',
-        )
-        logger.exception('Falha na sincronização Conta Azul em background (empresa=%s)', empresa_id)
+def _disparar_sync_conta_azul(empresa_id: int, opcoes: dict) -> None:
+    from dashboard.conta_azul.disparar_sync import disparar_sync_conta_azul
+
+    disparar_sync_conta_azul(empresa_id, opcoes)
 
 
 def _empresa_autorizada(request, empresa: Empresa) -> bool:
@@ -453,11 +438,7 @@ def conta_azul_sincronizar(request, pk):
                 data_ate=data_ate,
                 receitas_todos_status=receitas_todos,
             )
-            threading.Thread(
-                target=_executar_sync_conta_azul_em_background,
-                args=(empresa.pk, opcoes),
-                daemon=True,
-            ).start()
+            _disparar_sync_conta_azul(empresa.pk, opcoes)
             periodo_txt = (
                 f' Período: {data_de.strftime("%d/%m/%Y")} a {data_ate.strftime("%d/%m/%Y")}.'
                 if precisa_periodo(flags)
@@ -1135,11 +1116,7 @@ def conta_azul_conciliacao(request, pk):
                     data_de=data_de,
                     data_ate=data_ate,
                 )
-                threading.Thread(
-                    target=_executar_sync_conta_azul_em_background,
-                    args=(empresa.pk, opcoes),
-                    daemon=True,
-                ).start()
+                _disparar_sync_conta_azul(empresa.pk, opcoes)
                 messages.info(
                     request,
                     'Sincronização do período iniciada em segundo plano. '
