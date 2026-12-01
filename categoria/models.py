@@ -27,13 +27,20 @@ class Categoria(models.Model):
 
                                      ),)
 
-    tipo = models.CharField(verbose_name='Tipo', max_length=1, default='D',
-                           choices=(
-                                       ('R', 'RECEITA'),
-                                       ('D', 'DESPESAS'),
-                                       ('I', 'INVESTIMENTO'),
-                                       ('L', 'DISTRIBUICAO DE LUCRO'),
-                                   ),)
+    TIPO_CHOICES = (
+        ('R', 'RECEITA'),
+        ('D', 'DESPESAS'),
+        ('I', 'INVESTIMENTO'),
+        ('L', 'DISTRIBUICAO DE LUCRO'),
+        ('E', 'EMPRÉSTIMOS'),
+    )
+
+    tipo = models.CharField(
+        verbose_name='Tipo',
+        max_length=1,
+        default='D',
+        choices=TIPO_CHOICES,
+    )
     bloquear_sync_conta_azul = models.BooleanField(
         default=False,
         verbose_name='Manter configuração local na sync Conta Azul',

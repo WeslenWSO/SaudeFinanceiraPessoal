@@ -432,11 +432,13 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
     desp_cats = [c for c in categorias if c.tipo == 'D']
     inv_cats = [c for c in categorias if c.tipo == 'I']
     lucro_cats = [c for c in categorias if c.tipo == 'L']
+    emp_cats = [c for c in categorias if c.tipo == 'E']
 
     mapa_rec = _mapa_receitas_por_categoria_mes(empresa, ano)
     mapa_desp = _mapa_despesas_por_categoria_mes(empresa, ano, 'D')
     mapa_inv = _mapa_despesas_por_categoria_mes(empresa, ano, 'I')
     mapa_lucro = _mapa_despesas_por_categoria_mes(empresa, ano, 'L')
+    mapa_emp_ca = _mapa_despesas_por_categoria_mes(empresa, ano, 'E')
 
     linhas: list[dict] = []
     total_rec = _serie_tipo(mapa_rec, rec_cats, meses)
@@ -498,9 +500,27 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
         )
     )
 
-    # 8. Empréstimos (parcelas) + Resultado Geral
-    emp_linhas, total_emp = _bloco_emprestimos_planilha(empresa, ano)
+    # 8. Empréstimos: CAP (tipo E) + parcelas contratuais + Resultado Geral
+    total_emp_ca = _serie_tipo(mapa_emp_ca, emp_cats, meses)
+    total_emp_parcelas = _zeros(n)
+    emp_linhas: list[dict] = []
+    if _tem_movimento(total_emp_ca) or emp_cats:
+        emp_linhas.append(
+            _linha_planilha(
+                grupo='TIPO E',
+                categoria='EMPRÉSTIMOS (pagos — Conta Azul)',
+                valores=total_emp_ca,
+                nivel='subtotal',
+                bloco='emprestimo',
+            )
+        )
+        emp_linhas.extend(
+            _bloco_categorias_planilha(emp_cats, mapa_emp_ca, meses, bloco='emprestimo')
+        )
+    emp_linhas_parcelas, total_emp_parcelas = _bloco_emprestimos_planilha(empresa, ano)
+    emp_linhas.extend(emp_linhas_parcelas)
     linhas.extend(emp_linhas)
+    total_emp = _somar_listas(total_emp_ca, total_emp_parcelas)
     resultado_geral = [resultado_pos_dl[i] - total_emp[i] for i in range(n)]
     linhas.append(
         _linha_planilha(
@@ -701,11 +721,13 @@ def montar_dados_completos(empresa, ano: int) -> tuple[list[dict], dict]:
     desp_cats = [c for c in categorias if c.tipo == 'D']
     inv_cats = [c for c in categorias if c.tipo == 'I']
     lucro_cats = [c for c in categorias if c.tipo == 'L']
+    emp_cats = [c for c in categorias if c.tipo == 'E']
 
     mapa_rec = _mapa_receitas_por_categoria_mes(empresa, ano)
     mapa_desp = _mapa_despesas_por_categoria_mes(empresa, ano, 'D')
     mapa_inv = _mapa_despesas_por_categoria_mes(empresa, ano, 'I')
     mapa_lucro = _mapa_despesas_por_categoria_mes(empresa, ano, 'L')
+    mapa_emp_ca = _mapa_despesas_por_categoria_mes(empresa, ano, 'E')
     mapa_plan = _mapa_planejado_por_categoria(empresa, ano)
 
     dados: list[dict] = []
@@ -818,7 +840,16 @@ def montar_dados_completos(empresa, ano: int) -> tuple[list[dict], dict]:
         total_geral['valores'].append(_celula_cmp(ri['realizado'] - dl['realizado'], ri['planejado'] - dl['planejado']))
     dados.append(total_geral)
 
-    # Empréstimos (Real × Plan.) + Resultado Geral
+    # Empréstimos: CAP (tipo E) + parcelas + Resultado Geral
+    emp_ca_total = None
+    if emp_cats:
+        emp_ca_total = _add_bloco_tipo(
+            'EMPRÉSTIMOS (Conta Azul)',
+            'emprestimo',
+            mapa_emp_ca,
+            emp_cats,
+        )
+
     emp_linhas, emp_total = _bloco_emprestimos_completo(empresa, ano)
     dados.extend(emp_linhas)
 
@@ -831,10 +862,15 @@ def montar_dados_completos(empresa, ano: int) -> tuple[list[dict], dict]:
     for i in range(12):
         r = total_geral['valores'][i]
         e = emp_total['valores'][i]
+        e_ca = emp_ca_total['valores'][i] if emp_ca_total else _celula_cmp(0, 0)
         resultado_geral['valores'].append(
             _celula_cmp(
-                Decimal(str(r.get('realizado') or 0)) - Decimal(str(e.get('realizado') or 0)),
-                Decimal(str(r.get('planejado') or 0)) - Decimal(str(e.get('planejado') or 0)),
+                Decimal(str(r.get('realizado') or 0))
+                - Decimal(str(e.get('realizado') or 0))
+                - Decimal(str(e_ca.get('realizado') or 0)),
+                Decimal(str(r.get('planejado') or 0))
+                - Decimal(str(e.get('planejado') or 0))
+                - Decimal(str(e_ca.get('planejado') or 0)),
             )
         )
     dados.append(resultado_geral)

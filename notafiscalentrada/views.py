@@ -1685,7 +1685,8 @@ def buscar_categorias(request):
             'R': 'Receita',
             'D': 'Despesa',
             'I': 'Investimento',
-            'L': 'Distribuição de Lucro'
+            'L': 'Distribuição de Lucro',
+            'E': 'Empréstimos',
         }.get(categoria.tipo, categoria.tipo)
 
         categorias_data.append({

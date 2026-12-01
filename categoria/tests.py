@@ -1,3 +1,9 @@
-from django.test import TestCase
+from django.test import SimpleTestCase
 
-# Create your tests here.
+from categoria.models import Categoria
+
+
+class CategoriaTipoEmprestimoTest(SimpleTestCase):
+    def test_tipo_emprestimos_disponivel(self):
+        codigos = [c[0] for c in Categoria.TIPO_CHOICES]
+        self.assertIn('E', codigos)

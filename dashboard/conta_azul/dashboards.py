@@ -16,6 +16,7 @@ TIPOS_DESPESA = (
     ('D', 'Despesas', 'danger'),
     ('I', 'Investimento', 'warning'),
     ('L', 'Distribuição de Lucro', 'dark'),
+    ('E', 'Empréstimos', 'secondary'),
 )
 
 
@@ -103,7 +104,10 @@ def montar_dashboard_por_tipo(empresa, data_inicio: date, data_fim: date) -> dic
     total_despesas = totais_tipo.get('D', Decimal('0'))
     total_investimento = totais_tipo.get('I', Decimal('0'))
     total_lucro = totais_tipo.get('L', Decimal('0'))
-    resultado = total_receitas - total_despesas - total_investimento - total_lucro
+    total_emprestimos = totais_tipo.get('E', Decimal('0'))
+    resultado = (
+        total_receitas - total_despesas - total_investimento - total_lucro - total_emprestimos
+    )
 
     receitas_grupo = list(
         qs_rec.filter(categoria__isnull=False)
