@@ -153,6 +153,11 @@
                     Para conferir com o Conta Azul (despesas pagas no período), use
                     <strong>TOTAL SAÍDAS</strong> — não o resultado geral (já inclui receitas).
                     </span>
+                    <span class="d-block mt-1">
+                    <a href="{% url 'empresa:conta_azul_conferencia_grupos' empresa.pk %}?data_de={{ ano }}-01-01&data_ate={{ ano }}-12-31">
+                        Conferir pagamentos × Conta Azul (por grupo)
+                    </a>
+                    </span>
                 </div>
                 {% endif %}
             </div>

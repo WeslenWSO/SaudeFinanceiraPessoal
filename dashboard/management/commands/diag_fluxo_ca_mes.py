@@ -90,5 +90,14 @@ class Command(BaseCommand):
         self.stdout.write(f'  Conferência (R−saídas):  R$ {rec - total_saidas:,.2f}')
         self.stdout.write(f'  CAP local (todos tipos): R$ {cap_total:,.2f}')
         self.stdout.write(f'  API CA despesas pagas:   R$ {ca_total:,.2f} ({n_ca} títulos)')
+        saidas_so_d = desp + inv + dl
+        self.stdout.write(f'  Fluxo D+I+L (sem E CAP): R$ {saidas_so_d:,.2f}')
         self.stdout.write(f'  Dif. CA − TOTAL SAÍDAS:  R$ {ca_total - total_saidas:,.2f}')
+        self.stdout.write(f'  Dif. CA − (D+I+L+E CAP): R$ {ca_total - (desp + inv + dl + emp_ca):,.2f}')
         self.stdout.write(f'  Dif. CA − |RG|:          R$ {ca_total - abs(rg):,.2f} (inclui receita ~R$ {rec:,.2f})')
+        if ca_total and abs(ca_total - total_saidas) < Decimal('500'):
+            self.stdout.write(
+                self.style.WARNING(
+                    '  → Diferença pequena: conferir títulos só no CA ou valorPago × total_pago na conferência por grupo.'
+                )
+            )
