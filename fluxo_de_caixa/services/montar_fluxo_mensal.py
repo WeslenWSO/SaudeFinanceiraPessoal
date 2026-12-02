@@ -229,6 +229,11 @@ def _titulo_grupo(nome: str) -> str:
     return nome.upper()
 
 
+def _grupo_key(bloco: str, idx: int, nome: str) -> str:
+    base = re.sub(r'[^\w]+', '-', (nome or 'grupo').strip()).strip('-')[:48].lower()
+    return f'{bloco}-g{idx}-{base}'
+
+
 def _linha_planilha(
     *,
     grupo: str = '',
@@ -238,6 +243,7 @@ def _linha_planilha(
     indent: int = 0,
     categoria_id: int | None = None,
     bloco: str = 'receita',
+    grupo_key: str | None = None,
 ) -> dict:
     negativo = bloco in ('despesa', 'investimento', 'lucro')
     return {
@@ -249,6 +255,7 @@ def _linha_planilha(
         'categoria_id': categoria_id,
         'bloco': bloco,
         'negativo': negativo,
+        'grupo_key': grupo_key,
     }
 
 
@@ -284,6 +291,7 @@ def _bloco_categorias_planilha(
             vals_grupo = _somar_listas(vals_grupo, vals)
         if not itens and not _tem_movimento(vals_grupo):
             continue
+        gkey = _grupo_key(bloco, _idx, nome_grupo)
         linhas.append(
             _linha_planilha(
                 grupo=secao,
@@ -291,8 +299,11 @@ def _bloco_categorias_planilha(
                 valores=vals_grupo,
                 nivel='grupo',
                 bloco=bloco,
+                grupo_key=gkey,
             )
         )
+        for item in itens:
+            item['grupo_key'] = gkey
         linhas.extend(itens)
     return linhas
 
@@ -386,11 +397,12 @@ def _bloco_emprestimos_planilha(empresa, ano: int) -> tuple[list[dict], list[Dec
             bloco='emprestimo',
         )
     )
-    for banco_nome in sorted(por_banco.keys(), key=lambda s: s.upper()):
+    for bidx, banco_nome in enumerate(sorted(por_banco.keys(), key=lambda s: s.upper()), 1):
         contratos = por_banco[banco_nome]
         vals_banco = _zeros(n)
         for _rotulo, vals in contratos:
             vals_banco = _somar_listas(vals_banco, vals)
+        gkey = _grupo_key('emprestimo-parcela', bidx, banco_nome)
         linhas.append(
             _linha_planilha(
                 grupo='EMPR.',
@@ -398,6 +410,7 @@ def _bloco_emprestimos_planilha(empresa, ano: int) -> tuple[list[dict], list[Dec
                 valores=vals_banco,
                 nivel='grupo',
                 bloco='emprestimo',
+                grupo_key=gkey,
             )
         )
         for rotulo, vals in contratos:
@@ -409,6 +422,7 @@ def _bloco_emprestimos_planilha(empresa, ano: int) -> tuple[list[dict], list[Dec
                         nivel='item',
                         indent=1,
                         bloco='emprestimo',
+                        grupo_key=gkey,
                     )
                 )
 

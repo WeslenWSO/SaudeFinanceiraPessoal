@@ -28,6 +28,24 @@
                                 <i class="fas fa-balance-scale"></i> <span class="fluxo-btn-label">Receitas</span>
                             </a>
                         </div>
+                        {% if modo != 'completo' %}
+                        <div class="btn-group btn-group-sm" role="group" id="fluxoGrupoView" aria-label="Sintético ou analítico">
+                            <button type="button" class="btn btn-outline-secondary active" data-modo-grupo="analitico" title="Mostrar categorias detalhadas">
+                                <i class="fas fa-list"></i> <span class="fluxo-btn-label">Analítico</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" data-modo-grupo="sintetico" title="Apenas totais por grupo">
+                                <i class="fas fa-compress-alt"></i> <span class="fluxo-btn-label">Sintético</span>
+                            </button>
+                        </div>
+                        <div class="btn-group btn-group-sm d-none d-md-inline-flex" role="group" id="fluxoGrupoExpand">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="fluxoExpandirGrupos" title="Expandir todos os grupos">
+                                <i class="fas fa-plus-square"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="fluxoRetrairGrupos" title="Retrair todos os grupos">
+                                <i class="fas fa-minus-square"></i>
+                            </button>
+                        </div>
+                        {% endif %}
                         {% if modo == 'completo' %}
                         <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalSelecionarCategoria">
                             <i class="fas fa-search"></i> <span class="fluxo-btn-label">Filtrar</span>
@@ -78,8 +96,10 @@
                             </thead>
                             <tbody>
                                 {% for linha in linhas %}
-                                <tr class="nivel-{{ linha.nivel }} bloco-{{ linha.bloco }}"
-                                    {% if linha.categoria_id %}data-categoria-id="{{ linha.categoria_id }}"{% endif %}>
+                                <tr class="nivel-{{ linha.nivel }} bloco-{{ linha.bloco }}{% if linha.grupo_key and linha.nivel == 'item' %} fluxo-linha-item{% endif %}{% if linha.grupo_key and linha.nivel == 'grupo' %} fluxo-linha-grupo{% endif %}"
+                                    {% if linha.categoria_id %}data-categoria-id="{{ linha.categoria_id }}"{% endif %}
+                                    {% if linha.grupo_key %}data-grupo-key="{{ linha.grupo_key }}"{% endif %}
+                                    {% if linha.grupo_key and linha.nivel == 'grupo' %}data-grupo-aberto="1"{% endif %}>
                                     <td class="col-grupo sticky-col-grupo small fw-semibold text-muted">
                                         {% if linha.grupo %}{{ linha.grupo }}{% endif %}
                                     </td>
@@ -87,7 +107,12 @@
                                         {% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %}
                                         <strong class="{% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% elif linha.bloco == 'investimento' %}text-investimento{% endif %}">{{ linha.categoria }}</strong>
                                         {% elif linha.nivel == 'grupo' %}
-                                        <span class="fw-bold text-uppercase {% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% else %}text-investimento{% endif %}">{{ linha.categoria }}</span>
+                                        {% if linha.grupo_key %}
+                                        <button type="button" class="btn btn-link btn-sm p-0 me-1 align-baseline fluxo-grupo-toggle text-reset" aria-expanded="true" title="Expandir ou retrair categorias">
+                                            <i class="fas fa-chevron-down fluxo-grupo-ico small"></i>
+                                        </button>
+                                        {% endif %}
+                                        <span class="fw-bold text-uppercase {% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% else %}text-investimento{% endif %} fluxo-grupo-titulo{% if linha.grupo_key %} fluxo-grupo-titulo-clicavel{% endif %}">{{ linha.categoria }}</span>
                                         {% else %}
                                         <span class="text-item">{{ linha.categoria }}</span>
                                         {% endif %}
@@ -151,11 +176,17 @@
 .fluxo-planilha tr.nivel-item td.col-categoria .text-item { color: #212529; font-style: italic; }
 .fluxo-cel-link { border-bottom: 1px dashed transparent; }
 .fluxo-cel-link:hover { border-bottom-color: currentColor; text-decoration: underline !important; cursor: pointer; }
+.fluxo-grupo-titulo-clicavel { cursor: pointer; }
+.fluxo-grupo-toggle { vertical-align: baseline; line-height: 1; }
+.fluxo-view-sintetico tr.fluxo-linha-item { display: none; }
+.fluxo-view-sintetico .fluxo-grupo-toggle { visibility: hidden; pointer-events: none; }
+tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
 </style>
 
 {% if modo == 'completo' %}
 {% include 'fluxo_de_caixa/_fluxo_completo_scripts.html' %}
-{% elif grafico_planilha.tem_dados %}
+{% else %}
+{% if grafico_planilha.tem_dados %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 (function () {
@@ -271,6 +302,118 @@
       },
     },
   });
+})();
+</script>
+{% endif %}
+<script>
+(function () {
+  var table = document.getElementById('tabelaFluxoPlanilha');
+  if (!table) return;
+  var ano = {{ ano }};
+  var LS_MODO = 'fluxo-planilha-modo-' + ano;
+  var LS_FECHADOS = 'fluxo-planilha-grupos-fechados-' + ano;
+
+  function setGrupoAberto(key, aberto) {
+    var header = table.querySelector('tr.fluxo-linha-grupo[data-grupo-key="' + CSS.escape(key) + '"]');
+    if (!header) return;
+    header.dataset.grupoAberto = aberto ? '1' : '0';
+    table.querySelectorAll('tr.fluxo-linha-item[data-grupo-key="' + CSS.escape(key) + '"]').forEach(function (row) {
+      row.classList.toggle('fluxo-item-oculto', !aberto);
+    });
+    var btn = header.querySelector('.fluxo-grupo-toggle');
+    var ico = header.querySelector('.fluxo-grupo-ico');
+    if (btn) btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    if (ico) {
+      ico.classList.toggle('fa-chevron-down', aberto);
+      ico.classList.toggle('fa-chevron-right', !aberto);
+    }
+  }
+
+  function saveFechados() {
+    var fechados = [];
+    table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (h) {
+      if (h.dataset.grupoAberto === '0') fechados.push(h.dataset.grupoKey);
+    });
+    try { localStorage.setItem(LS_FECHADOS, JSON.stringify(fechados)); } catch (e) {}
+  }
+
+  function restaurarFechados() {
+    try {
+      var fechados = JSON.parse(localStorage.getItem(LS_FECHADOS) || '[]');
+      if (!Array.isArray(fechados)) return;
+      table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (h) {
+        if (fechados.indexOf(h.dataset.grupoKey) >= 0) setGrupoAberto(h.dataset.grupoKey, false);
+      });
+    } catch (e) {}
+  }
+
+  function toggleGrupo(key) {
+    if (table.classList.contains('fluxo-view-sintetico')) return;
+    var header = table.querySelector('tr.fluxo-linha-grupo[data-grupo-key="' + CSS.escape(key) + '"]');
+    if (!header) return;
+    setGrupoAberto(key, header.dataset.grupoAberto === '0');
+    saveFechados();
+  }
+
+  table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (header) {
+    var key = header.dataset.grupoKey;
+    header.querySelectorAll('.fluxo-grupo-toggle, .fluxo-grupo-titulo-clicavel').forEach(function (el) {
+      el.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleGrupo(key);
+      });
+    });
+  });
+
+  var expandir = document.getElementById('fluxoExpandirGrupos');
+  var retrair = document.getElementById('fluxoRetrairGrupos');
+  if (expandir) {
+    expandir.addEventListener('click', function () {
+      table.classList.remove('fluxo-view-sintetico');
+      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.modoGrupo === 'analitico');
+      });
+      table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (h) {
+        setGrupoAberto(h.dataset.grupoKey, true);
+      });
+      saveFechados();
+      try { localStorage.setItem(LS_MODO, 'analitico'); } catch (e) {}
+    });
+  }
+  if (retrair) {
+    retrair.addEventListener('click', function () {
+      table.classList.remove('fluxo-view-sintetico');
+      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.modoGrupo === 'analitico');
+      });
+      table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (h) {
+        setGrupoAberto(h.dataset.grupoKey, false);
+      });
+      saveFechados();
+    });
+  }
+
+  document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var modo = btn.dataset.modoGrupo;
+      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      table.classList.toggle('fluxo-view-sintetico', modo === 'sintetico');
+      try { localStorage.setItem(LS_MODO, modo); } catch (e) {}
+    });
+  });
+
+  try {
+    if (localStorage.getItem(LS_MODO) === 'sintetico') {
+      table.classList.add('fluxo-view-sintetico');
+      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.modoGrupo === 'sintetico');
+      });
+    }
+  } catch (e) {}
+  restaurarFechados();
 })();
 </script>
 {% endif %}
