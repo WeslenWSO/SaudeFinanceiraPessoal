@@ -9,7 +9,7 @@ from django.db.models.functions import Coalesce
 
 from categoria.models import Categoria
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
-from faturamento_medico.models import ExtratoPagamentoConvenio, ItemServico
+from faturamento_medico.services.receita_comparativo_fluxo import totais_faturamento_mensais_caixa
 from fluxo_de_caixa.services.montar_fluxo_mensal import (
     MESES_CURTO,
     _mapa_receitas_por_categoria_mes,
@@ -83,46 +83,8 @@ def _serie_car_regime_caixa(empresa, ano: int) -> list[Decimal]:
 
 
 def _serie_faturamento_caixa(empresa, ano: int) -> dict[str, list[Decimal]]:
-    """
-    Faturamento médico em regime de caixa operacional:
-    - Convênios: extrato de pagamento (data_recebimento)
-    - Particulares: itens com valor_pago na data_fechamento do faturamento
-    """
-    extrato = _zeros(12)
-    particulares = _zeros(12)
-
-    for row in (
-        ExtratoPagamentoConvenio.objects.filter(
-            empresa=empresa,
-            data_recebimento__year=ano,
-            valor_recebido__gt=0,
-        )
-        .values('data_recebimento__month')
-        .annotate(total=Sum('valor_recebido'))
-    ):
-        extrato[row['data_recebimento__month'] - 1] += row['total'] or Decimal('0')
-
-    for row in (
-        ItemServico.objects.filter(
-            faturamento__empresa=empresa,
-            faturamento__data_fechamento__isnull=False,
-            faturamento__data_fechamento__year=ano,
-            valor_pago__gt=0,
-        )
-        .values('faturamento__data_fechamento__month')
-        .annotate(total=Sum('valor_pago'))
-    ):
-        particulares[row['faturamento__data_fechamento__month'] - 1] += row['total'] or Decimal('0')
-
-    total = _zeros(12)
-    for i in range(12):
-        total[i] = extrato[i] + particulares[i]
-
-    return {
-        'fat_extrato_convenio': list(extrato),
-        'fat_particular_fechamento': list(particulares),
-        'fat_total_caixa': list(total),
-    }
+    """Faturamento médico — só Concluído/Realizado e Aguardando faturamento."""
+    return totais_faturamento_mensais_caixa(empresa, ano)
 
 
 def montar_comparativo_receita(empresa, ano: int) -> dict:
@@ -173,6 +135,9 @@ def montar_comparativo_receita(empresa, ano: int) -> dict:
             'fluxo': 'Linha RECEITA do fluxo de caixa (Conta Azul / categorias R).',
             'car': 'Contas a receber — recebido no mês (mesma regra do fluxo).',
             'car_total': 'Todo valor baixado no CAR, inclusive sem categoria.',
-            'fat': 'Extratos de convênio (data recebimento) + particulares (data fechamento / valor pago).',
+            'fat': (
+                'Faturamento médico: convênios (extrato recebido) + particulares (fechamento), '
+                'apenas status Concluído/Realizado ou Aguardando faturamento.'
+            ),
         },
     }

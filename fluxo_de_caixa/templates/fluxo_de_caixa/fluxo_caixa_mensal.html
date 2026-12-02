@@ -91,8 +91,8 @@
                     <strong>Comparativo na grade — RECEITA</strong>: valor principal = fluxo (categorias R / CAR no CA).
                     Linha inferior =
                     {% if cmp_receita == 'car' %}<strong>Contas a receber</strong> (recebido no mês, mesma regra do fluxo).
-                    {% else %}<strong>Faturamento médico</strong> (extrato convênio na data de recebimento + particulares na data de fechamento).
-                    Convênios com nome próximo da categoria; particulares rateados no grupo 3.02.
+                    {% else %}<strong>Faturamento médico</strong> — só agendamentos <em>Concluído</em>/<em>Realizado</em> ou <em>Aguardando faturamento</em>
+                    (extrato convênio + particulares: valor pago ou total se a faturar).
                     {% endif %}
                     Células amarelas = diferença entre as duas linhas.
                 </div>
