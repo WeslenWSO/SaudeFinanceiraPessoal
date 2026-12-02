@@ -46,6 +46,12 @@
                         </div>
                         {% endif %}
                         {% if modo != 'completo' %}
+                        <div class="btn-group btn-group-sm" role="group" id="fluxoFiltroBloco" aria-label="Filtrar blocos na grade">
+                            <button type="button" class="btn btn-outline-secondary" id="fluxoSomenteDespesas" aria-pressed="false"
+                                    title="Ocultar receitas (TIPO R) e mostrar só despesas, investimentos e totais">
+                                <i class="fas fa-eye-slash"></i> <span class="fluxo-btn-label">Só despesas</span>
+                            </button>
+                        </div>
                         <div class="btn-group btn-group-sm" role="group" id="fluxoGrupoView" aria-label="Sintético ou analítico">
                             <button type="button" class="btn btn-outline-secondary active" data-modo-grupo="analitico" title="Mostrar categorias detalhadas">
                                 <i class="fas fa-list"></i> <span class="fluxo-btn-label">Analítico</span>
@@ -87,7 +93,7 @@
                 {% include 'fluxo_de_caixa/_fluxo_completo.html' %}
                 {% else %}
                 {% if cmp_receita and modo != 'completo' %}
-                <div class="card-body py-2 border-bottom bg-success bg-opacity-10 small">
+                <div class="card-body py-2 border-bottom bg-success bg-opacity-10 small" id="fluxoCmpReceitaBanner">
                     <strong>Comparativo na grade — RECEITA</strong>: valor principal = fluxo (categorias R / CAR no CA).
                     Linha inferior =
                     {% if cmp_receita == 'car' %}<strong>Contas a receber</strong> (recebido no mês, mesma regra do fluxo).
@@ -224,6 +230,8 @@
 .fluxo-view-sintetico tr.fluxo-linha-item { display: none; }
 .fluxo-view-sintetico .fluxo-grupo-toggle { visibility: hidden; pointer-events: none; }
 tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
+.fluxo-ocultar-receitas tr.bloco-receita { display: none; }
+#fluxoSomenteDespesas.active { font-weight: 600; }
 </style>
 
 {% if modo == 'completo' %}
@@ -235,7 +243,7 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
 (function () {
   var el = document.getElementById('graficoFluxoPlanilha');
   if (!el || typeof Chart === 'undefined') return;
-  new Chart(el, {
+  window._fluxoChartPlanilha = new Chart(el, {
     type: 'bar',
     data: {
       labels: {{ grafico_planilha.labels_json|safe }},
@@ -355,6 +363,33 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
   var ano = {{ ano }};
   var LS_MODO = 'fluxo-planilha-modo-' + ano;
   var LS_FECHADOS = 'fluxo-planilha-grupos-fechados-' + ano;
+  var LS_SO_DESP = 'fluxo-planilha-so-despesas-' + ano;
+
+  function aplicarSomenteDespesas(on) {
+    table.classList.toggle('fluxo-ocultar-receitas', on);
+    var btn = document.getElementById('fluxoSomenteDespesas');
+    if (btn) {
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var lbl = btn.querySelector('.fluxo-btn-label');
+      if (lbl) lbl.textContent = on ? 'Com receitas' : 'Só despesas';
+      var ico = btn.querySelector('i');
+      if (ico) {
+        ico.classList.toggle('fa-eye-slash', !on);
+        ico.classList.toggle('fa-eye', on);
+      }
+      btn.title = on
+        ? 'Mostrar novamente as linhas de receita (TIPO R)'
+        : 'Ocultar receitas (TIPO R) e mostrar só despesas, investimentos e totais';
+    }
+    var banner = document.getElementById('fluxoCmpReceitaBanner');
+    if (banner) banner.classList.toggle('d-none', on);
+    if (window._fluxoChartPlanilha && window._fluxoChartPlanilha.data.datasets[0]) {
+      window._fluxoChartPlanilha.setDatasetVisibility(0, !on);
+      window._fluxoChartPlanilha.update();
+    }
+    try { localStorage.setItem(LS_SO_DESP, on ? '1' : '0'); } catch (e) {}
+  }
 
   function setGrupoAberto(key, aberto) {
     var header = table.querySelector('tr.fluxo-linha-grupo[data-grupo-key="' + CSS.escape(key) + '"]');
@@ -447,6 +482,16 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
       try { localStorage.setItem(LS_MODO, modo); } catch (e) {}
     });
   });
+
+  var btnSoDesp = document.getElementById('fluxoSomenteDespesas');
+  if (btnSoDesp) {
+    btnSoDesp.addEventListener('click', function () {
+      aplicarSomenteDespesas(!table.classList.contains('fluxo-ocultar-receitas'));
+    });
+    try {
+      if (localStorage.getItem(LS_SO_DESP) === '1') aplicarSomenteDespesas(true);
+    } catch (e) {}
+  }
 
   try {
     if (localStorage.getItem(LS_MODO) === 'sintetico') {
