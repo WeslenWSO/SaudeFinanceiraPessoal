@@ -15,3 +15,11 @@ def url_lancamentos_fluxo(ano, mes, categoria_id, bloco):
 @register.filter
 def bloco_fluxo_tipo_categoria(tipo: str) -> str:
     return TIPO_BLOCO.get((tipo or '').strip().upper(), 'despesa')
+
+
+@register.filter
+def fluxo_item(seq, i):
+    try:
+        return seq[int(i) - 1]
+    except (IndexError, TypeError, ValueError):
+        return None

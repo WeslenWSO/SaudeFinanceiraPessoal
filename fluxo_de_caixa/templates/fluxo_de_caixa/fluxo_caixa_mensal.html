@@ -23,11 +23,28 @@
                                class="btn {% if modo == 'completo' %}btn-primary{% else %}btn-outline-primary{% endif %}">
                                 <i class="fas fa-exchange-alt"></i> <span class="fluxo-btn-label">Real × Plan.</span>
                             </a>
+                        </div>
+                        {% if modo != 'completo' %}
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Comparar receitas na grade">
+                            <a href="?ano={{ ano }}&modo=planilha"
+                               class="btn btn-outline-secondary btn-sm {% if not cmp_receita %}active{% endif %}"
+                               title="Grade só com fluxo (Conta Azul / CAR categorizado)">Fluxo</a>
+                            <a href="?ano={{ ano }}&modo=planilha&amp;cmp_receita=car"
+                               class="btn btn-outline-success btn-sm {% if cmp_receita == 'car' %}active{% endif %}"
+                               title="Comparar linha RECEITA com Contas a receber">
+                                <i class="fas fa-hand-holding-usd"></i> <span class="fluxo-btn-label">× CAR</span>
+                            </a>
+                            <a href="?ano={{ ano }}&modo=planilha&amp;cmp_receita=fat"
+                               class="btn btn-outline-success btn-sm {% if cmp_receita == 'fat' %}active{% endif %}"
+                               title="Comparar com faturamento médico (extrato + particulares)">
+                                <i class="fas fa-file-medical"></i> <span class="fluxo-btn-label">× Fat.</span>
+                            </a>
                             <a href="{% url 'fluxo_de_caixa:comparar_receita' %}?ano={{ ano }}"
-                               class="btn btn-outline-success btn-sm" title="Fluxo × CAR × Faturamento médico">
-                                <i class="fas fa-balance-scale"></i> <span class="fluxo-btn-label">Receitas</span>
+                               class="btn btn-outline-secondary btn-sm" title="Tabela mensal resumo">
+                                <i class="fas fa-table"></i>
                             </a>
                         </div>
+                        {% endif %}
                         {% if modo != 'completo' %}
                         <div class="btn-group btn-group-sm" role="group" id="fluxoGrupoView" aria-label="Sintético ou analítico">
                             <button type="button" class="btn btn-outline-secondary active" data-modo-grupo="analitico" title="Mostrar categorias detalhadas">
@@ -56,6 +73,7 @@
                         {% endif %}
                         <form method="get" class="d-inline">
                             {% if modo == 'completo' %}<input type="hidden" name="modo" value="completo">{% endif %}
+                            {% if cmp_receita %}<input type="hidden" name="cmp_receita" value="{{ cmp_receita }}">{% endif %}
                             <select name="ano" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Ano">
                                 {% for ano_opcao in anos_disponiveis %}
                                 <option value="{{ ano_opcao }}" {% if ano_opcao == ano %}selected{% endif %}>{{ ano_opcao }}</option>
@@ -68,6 +86,17 @@
                 {% if modo == 'completo' %}
                 {% include 'fluxo_de_caixa/_fluxo_completo.html' %}
                 {% else %}
+                {% if cmp_receita and modo != 'completo' %}
+                <div class="card-body py-2 border-bottom bg-success bg-opacity-10 small">
+                    <strong>Comparativo na grade — RECEITA</strong>: valor principal = fluxo (categorias R / CAR no CA).
+                    Linha inferior =
+                    {% if cmp_receita == 'car' %}<strong>Contas a receber</strong> (recebido no mês, mesma regra do fluxo).
+                    {% else %}<strong>Faturamento médico</strong> (extrato convênio na data de recebimento + particulares na data de fechamento).
+                    Convênios com nome próximo da categoria; particulares rateados no grupo 3.02.
+                    {% endif %}
+                    Células amarelas = diferença entre as duas linhas.
+                </div>
+                {% endif %}
                 {% if grafico_planilha.tem_dados %}
                 <div class="card-body border-bottom">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -119,7 +148,9 @@
                                     </td>
                                     {% for val in linha.valores %}
                                     {% with mes_idx=forloop.counter %}
-                                    <td class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}">
+                                    {% with ref=linha.valores_ref|fluxo_item:mes_idx dif=linha.valores_dif|fluxo_item:mes_idx %}
+                                    <td class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
+                                        <div>
                                         {% if val and linha.categoria_id and linha.nivel == 'item' %}
                                         <a href="{% url_lancamentos_fluxo ano mes_idx linha.categoria_id linha.bloco %}"
                                            class="fluxo-cel-link text-reset text-decoration-none"
@@ -129,7 +160,14 @@
                                         {% elif val %}
                                           {% if linha.negativo or linha.bloco == 'emprestimo' %}-R$ {{ val|moeda_br }}{% else %}R$ {{ val|moeda_br }}{% endif %}
                                         {% else %}—{% endif %}
+                                        </div>
+                                        {% if ref %}
+                                        <div class="text-muted" style="font-size:0.72rem;line-height:1.2">
+                                          {% if cmp_receita == 'car' %}CAR{% else %}Fat.{% endif %}: R$ {{ ref|moeda_br }}
+                                        </div>
+                                        {% endif %}
                                     </td>
+                                    {% endwith %}
                                     {% endwith %}
                                     {% endfor %}
                                 </tr>
