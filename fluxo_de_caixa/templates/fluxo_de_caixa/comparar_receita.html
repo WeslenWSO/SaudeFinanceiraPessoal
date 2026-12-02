@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% load faturamento_extras %}
+
+{% block conteudo %}
+<div class="container-xl px-4 py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h1 class="h3 mb-1">Comparar receitas — {{ ano }}</h1>
+      <p class="text-muted mb-0 small">{{ empresa.razao }}</p>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+      <a href="{% url 'fluxo_de_caixa:fluxo_caixa_mensal' %}?ano={{ ano }}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-arrow-left"></i> Voltar ao fluxo
+      </a>
+      <form method="get" class="d-inline">
+        <select name="ano" class="form-select form-select-sm" onchange="this.form.submit()">
+          {% for a in anos_disponiveis %}
+          <option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body small text-muted">
+      <p class="mb-1"><strong>Fluxo RECEITA</strong> — {{ comparativo.legenda.fluxo }}</p>
+      <p class="mb-1"><strong>CAR recebido no mês</strong> — {{ comparativo.legenda.car_total }}</p>
+      <p class="mb-1"><strong>CAR cat. R</strong> — {{ comparativo.legenda.car }}</p>
+      <p class="mb-0"><strong>Faturamento médico</strong> — {{ comparativo.legenda.fat }}</p>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-sm table-striped align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Mês</th>
+          <th class="text-end">Fluxo RECEITA</th>
+          <th class="text-end">CAR recebido no mês</th>
+          <th class="text-end">Dif. × fluxo</th>
+          <th class="text-end">Faturamento médico</th>
+          <th class="text-end">Dif. × fluxo</th>
+          <th class="text-end text-muted">CAR cat. R (fluxo)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lin in comparativo.linhas %}
+        <tr class="{% if lin.dif_fluxo_car_total or lin.dif_fluxo_fat %}table-warning{% endif %}">
+          <td>{{ lin.mes_rotulo }}</td>
+          <td class="text-end text-receita">{% if lin.fluxo_receita %}R$ {{ lin.fluxo_receita|moeda_br }}{% else %}—{% endif %}</td>
+          <td class="text-end">{% if lin.car_total %}R$ {{ lin.car_total|moeda_br }}{% else %}—{% endif %}</td>
+          <td class="text-end fw-semibold">{% if lin.dif_fluxo_car_total %}R$ {{ lin.dif_fluxo_car_total|moeda_br }}{% else %}—{% endif %}</td>
+          <td class="text-end">
+            {% if lin.fat_total %}
+            R$ {{ lin.fat_total|moeda_br }}
+            <span class="text-muted d-block" style="font-size:0.75rem">
+              extr. R$ {{ lin.fat_extrato|moeda_br }} + part. R$ {{ lin.fat_particular|moeda_br }}
+            </span>
+            {% else %}—{% endif %}
+          </td>
+          <td class="text-end fw-semibold">{% if lin.dif_fluxo_fat %}R$ {{ lin.dif_fluxo_fat|moeda_br }}{% else %}—{% endif %}</td>
+          <td class="text-end text-muted small">{% if lin.car_fluxo %}R$ {{ lin.car_fluxo|moeda_br }}{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-secondary fw-bold">
+        <tr>
+          <td>Total {{ ano }}</td>
+          <td class="text-end">R$ {{ comparativo.totais.fluxo_receita|moeda_br }}</td>
+          <td class="text-end">R$ {{ comparativo.totais.car_total|moeda_br }}</td>
+          <td class="text-end">R$ {{ comparativo.totais.dif_fluxo_car_total|moeda_br }}</td>
+          <td class="text-end">R$ {{ comparativo.totais.fat_total|moeda_br }}</td>
+          <td class="text-end">R$ {{ comparativo.totais.dif_fluxo_fat|moeda_br }}</td>
+          <td class="text-end text-muted">R$ {{ comparativo.totais.car_fluxo|moeda_br }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <p class="small text-muted">
+    Links: <a href="{% url 'contasareceber:crlistar' %}">Contas a receber</a>
+    · <a href="{% url 'faturamento_medico:acerto_caixa' %}">Acerto de caixa</a>
+    · <a href="{% url 'faturamento_medico:ftlistar' %}">Faturamento médico</a>
+  </p>
+</div>
+<style>.text-receita { color: #0d6efd !important; }</style>
+{% endblock %}

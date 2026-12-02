@@ -23,6 +23,10 @@
                                class="btn {% if modo == 'completo' %}btn-primary{% else %}btn-outline-primary{% endif %}">
                                 <i class="fas fa-exchange-alt"></i> <span class="fluxo-btn-label">Real × Plan.</span>
                             </a>
+                            <a href="{% url 'fluxo_de_caixa:comparar_receita' %}?ano={{ ano }}"
+                               class="btn btn-outline-success btn-sm" title="Fluxo × CAR × Faturamento médico">
+                                <i class="fas fa-balance-scale"></i> <span class="fluxo-btn-label">Receitas</span>
+                            </a>
                         </div>
                         {% if modo == 'completo' %}
                         <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalSelecionarCategoria">

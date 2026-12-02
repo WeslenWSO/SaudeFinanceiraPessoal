@@ -7,6 +7,7 @@ from django.shortcuts import redirect, render
 
 from categoria.models import Categoria
 from empresa.models import Empresa
+from fluxo_de_caixa.services.comparar_receita_mes import montar_comparativo_receita
 from fluxo_de_caixa.services.montar_fluxo_mensal import (
     FLAG_PCT_LIMITE,
     cabecalhos_meses,
@@ -49,6 +50,29 @@ def fluxo_caixa_mensal(request):
         context['grafico_torre'] = {'tem_dados': False}
 
     return render(request, 'fluxo_de_caixa/fluxo_caixa_mensal.html', context)
+
+
+@login_required
+def comparar_receita(request):
+    """Comparativo anual: receita do fluxo × CAR (caixa) × faturamento médico."""
+    ano = int(request.GET.get('ano', datetime.now().year))
+    empresa_id = request.session.get('empresa_id')
+    if not empresa_id:
+        from django.contrib import messages
+        messages.error(request, 'Empresa não encontrada na sessão.')
+        return redirect('dashboard:index')
+    empresa = Empresa.objects.get(id=empresa_id)
+    comparativo = montar_comparativo_receita(empresa, ano)
+    return render(
+        request,
+        'fluxo_de_caixa/comparar_receita.html',
+        {
+            'empresa': empresa,
+            'ano': ano,
+            'anos_disponiveis': range(2020, datetime.now().year + 2),
+            'comparativo': comparativo,
+        },
+    )
 
 
 @login_required
