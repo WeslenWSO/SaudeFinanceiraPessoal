@@ -74,6 +74,51 @@
         (conferência CAP×API: R$ {{ fluxo_mes.dif_conferencia_ca_sf|floatformat:2 }}).
         Se o 2º valor for ~0 e o 1º ~R$ 250, a diferença está fora do escopo CAP com ID CA
         (ex.: parcelas de empréstimo no fluxo).
+        {% if fluxo_mes.dif_ca_fluxo and fluxo_mes.dif_ca_fluxo|floatformat:2 != "0.00" %}
+        <br>
+        <a class="btn btn-sm btn-warning mt-2"
+           href="?data_de={{ data_de|date:'Y-m-d' }}&data_ate={{ data_ate|date:'Y-m-d' }}&rastrear=1">
+          <i class="fas fa-search"></i> Rastrear diferença
+        </a>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if rastreio %}
+      <div class="card border-warning mb-3">
+        <div class="card-header bg-warning bg-opacity-25 py-2"><strong>Rastreio — candidatos à diferença</strong></div>
+        <div class="card-body small">
+          <p class="mb-2">Alvo: <strong>R$ {{ rastreio.diferenca_alvo|floatformat:2 }}</strong> (CA − Fluxo TOTAL SAÍDAS)</p>
+          {% if rastreio.possiveis_fecham_alvo %}
+          <p class="fw-semibold text-success mb-1">Impacto ≈ diferença total</p>
+          <ul class="mb-2">
+            {% for c in rastreio.possiveis_fecham_alvo %}
+            <li>[{{ c.tipo }}] R$ {{ c.impacto|floatformat:2 }} — {{ c.descricao|truncatechars:55 }}
+            {% if c.parcela_id %}<code class="ms-1">{{ c.parcela_id|truncatechars:20 }}</code>{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <p class="fw-semibold mb-1">Maiores impactos</p>
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Tipo</th><th class="text-end">Impacto</th><th>Grupo</th><th>Descrição</th></tr></thead>
+            <tbody>
+              {% for c in rastreio.proximos %}
+              <tr>
+                <td>{{ c.tipo }}</td>
+                <td class="text-end fw-bold">R$ {{ c.impacto|floatformat:2 }}</td>
+                <td class="text-muted">{{ c.grupo|truncatechars:28 }}</td>
+                <td>{{ c.descricao|truncatechars:50 }}
+                  {% if c.tipo == 'valor_dif' %}<span class="text-muted">(CA {{ c.valor_ca|floatformat:2 }} / SF {{ c.valor_sf|floatformat:2 }})</span>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% if rastreio.caps_sem_id_ca %}
+          <p class="mt-2 mb-0 text-muted">CAP no fluxo sem ID CA: {{ rastreio.caps_sem_id_ca|length }} título(s) — podem explicar diferença se só existem no SF.</p>
+          {% endif %}
+        </div>
       </div>
       {% endif %}
       <div class="table-responsive">

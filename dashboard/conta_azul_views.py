@@ -7,6 +7,7 @@ import threading
 import uuid
 from calendar import monthrange
 from datetime import date, timedelta
+from decimal import Decimal
 from urllib.parse import quote
 
 from dateutil.relativedelta import relativedelta
@@ -587,6 +588,22 @@ def conta_azul_conferencia_grupos(request, pk):
             fluxo_mes['dif_ca_fluxo'] = conferencia['total_ca'] - fluxo_mes['total_saidas']
             fluxo_mes['dif_conferencia_ca_sf'] = conferencia['diferenca_total']
 
+    rastreio = None
+    if (
+        fluxo_mes
+        and conferencia
+        and abs(fluxo_mes.get('dif_ca_fluxo') or 0) > Decimal('0.01')
+        and config.tem_refresh_token()
+        and (request.GET.get('rastrear') or '').strip() == '1'
+    ):
+        from dashboard.conta_azul.rastrear_dif_fluxo import rastrear_dif_ca_fluxo_mes
+
+        try:
+            rastreio = rastrear_dif_ca_fluxo_mes(empresa, data_de.year, data_de.month)
+        except ContaAzulAPIError as exc:
+            if not erro_api:
+                erro_api = str(exc)
+
     from fluxo_de_caixa.services.montar_fluxo_mensal import MESES_NOME
 
     ano_atalhos = data_de.year
@@ -614,6 +631,7 @@ def conta_azul_conferencia_grupos(request, pk):
             'max_dias_sync': MAX_DIAS_SYNC_CONTA_AZUL,
             'meses_atalhos': meses_atalhos,
             'ano_atalhos': ano_atalhos,
+            'rastreio': rastreio,
         },
     )
 
