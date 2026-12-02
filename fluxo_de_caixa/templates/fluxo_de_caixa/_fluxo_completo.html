@@ -1,3 +1,4 @@
+{% load fluxo_extras %}
 <div class="card-body border-bottom" id="blocoGraficoTorre">
     {% if grafico_torre.tem_dados %}
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -41,7 +42,17 @@
                     {% else %}{% if linha.emprestimo %}<span class="ps-2">{{ linha.categoria.nome }}</span>{% else %}{{ linha.categoria.nome }}{% endif %}{% endif %}
                 </td>
                 {% for cel in linha.valores %}
-                <td class="text-end {% if linha.subtotal %}fw-bold{% endif %}">{{ cel.realizado|floatformat:2 }}</td>
+                {% with mes_idx=forloop.counter %}
+                <td class="text-end {% if linha.subtotal %}fw-bold{% endif %}">
+                    {% if cel.realizado and linha.categoria.id and not linha.subtotal and not linha.grupo %}
+                    <a href="{% url_lancamentos_fluxo ano mes_idx linha.categoria.id linha.categoria.tipo|bloco_fluxo_tipo_categoria %}"
+                       class="fluxo-cel-link text-reset text-decoration-none"
+                       title="Ver lançamentos">{{ cel.realizado|floatformat:2 }}</a>
+                    {% else %}
+                    {{ cel.realizado|floatformat:2 }}
+                    {% endif %}
+                </td>
+                {% endwith %}
                 <td class="text-end {% if linha.subtotal %}fw-bold{% endif %}">{{ cel.planejado|floatformat:2 }}</td>
                 <td class="text-end d-none d-md-table-cell {% if linha.subtotal %}fw-bold{% endif %}">
                     {% if cel.tem_pct %}{{ cel.pct|floatformat:1 }}%{% else %}—{% endif %}

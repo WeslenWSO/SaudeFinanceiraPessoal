@@ -1,12 +1,20 @@
 from datetime import datetime
+from urllib.parse import urlencode
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from categoria.models import Categoria
 from empresa.models import Empresa
+from fluxo_de_caixa.services.lancamentos_celula import (
+    BLOCO_TIPO_CAP,
+    listar_lancamentos_celula_fluxo,
+)
+from fluxo_de_caixa.services.montar_fluxo_mensal import MESES_NOME
 from fluxo_de_caixa.services.comparar_receita_mes import montar_comparativo_receita
 from fluxo_de_caixa.services.montar_fluxo_mensal import (
     FLAG_PCT_LIMITE,
@@ -50,6 +58,82 @@ def fluxo_caixa_mensal(request):
         context['grafico_torre'] = {'tem_dados': False}
 
     return render(request, 'fluxo_de_caixa/fluxo_caixa_mensal.html', context)
+
+
+@login_required
+def lancamentos_celula(request):
+    """Drill-down: lançamentos de uma célula (categoria + mês) do fluxo."""
+    ano = int(request.GET.get('ano', datetime.now().year))
+    mes = int(request.GET.get('mes', 0))
+    categoria_id = int(request.GET.get('categoria_id') or 0)
+    bloco = (request.GET.get('bloco') or '').strip().lower()
+
+    if mes < 1 or mes > 12:
+        raise Http404('Mês inválido')
+    if not categoria_id or bloco not in ('receita', 'despesa', 'investimento', 'lucro', 'emprestimo'):
+        raise Http404('Parâmetros inválidos')
+
+    empresa_id = request.session.get('empresa_id')
+    if not empresa_id:
+        messages.error(request, 'Empresa não encontrada na sessão.')
+        return redirect('dashboard:index')
+
+    empresa = Empresa.objects.get(id=empresa_id)
+    try:
+        categoria = Categoria.objects.get(id=categoria_id, empresa=empresa)
+    except Categoria.DoesNotExist:
+        raise Http404('Categoria não encontrada')
+
+    if bloco == 'receita':
+        if categoria.tipo != 'R':
+            raise Http404('Categoria não é receita')
+    elif categoria.tipo != BLOCO_TIPO_CAP.get(bloco):
+        raise Http404('Categoria não pertence a este bloco')
+
+    resultado = listar_lancamentos_celula_fluxo(empresa, ano, mes, categoria_id, bloco)
+    di, df = resultado['data_inicio'], resultado['data_fim']
+    categoria_label = f'{categoria.classificacao} {categoria.nome}'.strip()
+
+    if bloco == 'receita':
+        legenda = 'recebido no mês'
+        q = {
+            'categoria': categoria_id,
+            'data_inicio': '2000-01-01',
+            'data_fim': df.isoformat(),
+            'recebimento_inicio': di.isoformat(),
+            'recebimento_fim': df.isoformat(),
+            'status': 'pago',
+            'per_page': '100',
+        }
+        link_externa = reverse('contasareceber:crlistar') + '?' + urlencode(q)
+    else:
+        legenda = 'pago no mês (data pagamento)'
+        q = {
+            'categoria': categoria_id,
+            'filtro_data': 'pagamento',
+            'data_inicio': di.isoformat(),
+            'data_fim': df.isoformat(),
+            'status': 'pago',
+            'per_page': '100',
+        }
+        link_externa = reverse('contasapagar:listaAPagar') + '?' + urlencode(q)
+
+    return render(
+        request,
+        'fluxo_de_caixa/lancamentos_celula.html',
+        {
+            'empresa': empresa,
+            'ano': ano,
+            'mes': mes,
+            'mes_nome': MESES_NOME[mes - 1],
+            'bloco': bloco,
+            'categoria': categoria,
+            'categoria_label': categoria_label,
+            'resultado': resultado,
+            'legenda_regime': legenda,
+            'link_lista_externa': link_externa,
+        },
+    )
 
 
 @login_required

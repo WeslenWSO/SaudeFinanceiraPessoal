@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% load faturamento_extras %}
+
+{% block conteudo %}
+<div class="container-xl px-4 py-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h1 class="h4 mb-1">Lançamentos — {{ categoria_label }}</h1>
+      <p class="text-muted mb-0 small">
+        {{ empresa.razao }} · {{ mes_nome }}/{{ ano }}
+        · regime de caixa ({{ legenda_regime }})
+      </p>
+    </div>
+    <a href="{% url 'fluxo_de_caixa:fluxo_caixa_mensal' %}?ano={{ ano }}" class="btn btn-outline-secondary btn-sm">
+      <i class="fas fa-arrow-left"></i> Voltar ao fluxo
+    </a>
+  </div>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-3 small">
+      <span><strong>{{ resultado.qtd }}</strong> lançamento(s)</span>
+      <span>Total: <strong>R$ {{ resultado.total|moeda_br }}</strong></span>
+      {% if link_lista_externa %}
+      <a href="{{ link_lista_externa }}" class="ms-auto">Abrir na listagem completa</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>Data</th>
+          <th>Origem</th>
+          <th>Descrição</th>
+          <th>Doc.</th>
+          <th class="text-end">Valor</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lin in resultado.linhas %}
+        <tr>
+          <td class="text-nowrap">{{ lin.data|date:"d/m/Y" }}</td>
+          <td><span class="badge bg-secondary">{{ lin.origem }}</span></td>
+          <td>{{ lin.descricao }}</td>
+          <td class="small text-muted">{{ lin.ref|default:"—" }}</td>
+          <td class="text-end fw-semibold">R$ {{ lin.valor|moeda_br }}</td>
+          <td class="text-end">
+            <a href="{{ lin.url }}" class="btn btn-outline-primary btn-sm" title="Abrir cadastro">Abrir</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="6" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      {% if resultado.linhas %}
+      <tfoot class="table-secondary fw-bold">
+        <tr>
+          <td colspan="4">Total</td>
+          <td class="text-end">R$ {{ resultado.total|moeda_br }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+{% endblock %}

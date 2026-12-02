@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static faturamento_extras %}
+{% load static faturamento_extras fluxo_extras %}
 
 {% block main_container_class %}container-fluid px-1 px-sm-2 px-lg-3{% endblock %}
 
@@ -93,11 +93,19 @@
                                         {% endif %}
                                     </td>
                                     {% for val in linha.valores %}
+                                    {% with mes_idx=forloop.counter %}
                                     <td class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}">
-                                        {% if val %}
+                                        {% if val and linha.categoria_id and linha.nivel == 'item' %}
+                                        <a href="{% url_lancamentos_fluxo ano mes_idx linha.categoria_id linha.bloco %}"
+                                           class="fluxo-cel-link text-reset text-decoration-none"
+                                           title="Ver lançamentos">
+                                          {% if linha.negativo or linha.bloco == 'emprestimo' %}-R$ {{ val|moeda_br }}{% else %}R$ {{ val|moeda_br }}{% endif %}
+                                        </a>
+                                        {% elif val %}
                                           {% if linha.negativo or linha.bloco == 'emprestimo' %}-R$ {{ val|moeda_br }}{% else %}R$ {{ val|moeda_br }}{% endif %}
                                         {% else %}—{% endif %}
                                     </td>
+                                    {% endwith %}
                                     {% endfor %}
                                 </tr>
                                 {% empty %}
@@ -141,6 +149,8 @@
 .fluxo-planilha tr.nivel-resultado td,
 .fluxo-planilha tr.nivel-total td { background-color: #e8f5e9; border-top: 2px solid #198754; }
 .fluxo-planilha tr.nivel-item td.col-categoria .text-item { color: #212529; font-style: italic; }
+.fluxo-cel-link { border-bottom: 1px dashed transparent; }
+.fluxo-cel-link:hover { border-bottom-color: currentColor; text-decoration: underline !important; cursor: pointer; }
 </style>
 
 {% if modo == 'completo' %}

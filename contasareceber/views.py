@@ -128,6 +128,7 @@ def extrair_filtros_contas_receber(request):
         'vencimento_fim': (request.GET.get('vencimento_fim') or '').strip(),
         'recebimento_inicio': (request.GET.get('recebimento_inicio') or '').strip(),
         'recebimento_fim': (request.GET.get('recebimento_fim') or '').strip(),
+        'categoria': (request.GET.get('categoria') or '').strip(),
         'per_page': (request.GET.get('per_page') or '25').strip(),
     }
 
@@ -831,6 +832,10 @@ def listar_contas_a_receber(request):
             contas = contas.filter(forma_pagamento_id__in=forma_pagamento_ids)
 
     contas = _aplicar_filtro_socio_car(contas, socio_filtro)
+
+    cat_filtro = (filtros.get('categoria') or '').strip()
+    if cat_filtro.isdigit():
+        contas = contas.filter(categoria_id=int(cat_filtro))
 
     # Emissão: intervalo (padrão últimos 12 meses se vazio no GET)
     contas = contas.filter(data_emissao__gte=data_inicio)
