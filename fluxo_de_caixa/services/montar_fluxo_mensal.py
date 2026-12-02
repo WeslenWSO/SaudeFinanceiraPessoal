@@ -933,7 +933,45 @@ def montar_dados_completos(empresa, ano: int) -> tuple[list[dict], dict]:
 
 
 def cabecalhos_meses(ano: int) -> list[dict]:
-    return [
-        {'numero': m, 'nome': MESES_NOME[m - 1], 'rotulo': f'{MESES_NOME[m - 1]}-{ano}'}
-        for m in range(1, 13)
-    ]
+    from calendar import monthrange
+
+    out = []
+    for m in range(1, 13):
+        out.append({
+            'numero': m,
+            'nome': MESES_NOME[m - 1],
+            'rotulo': f'{MESES_NOME[m - 1]}-{ano}',
+            'ultimo_dia': monthrange(ano, m)[1],
+        })
+    return out
+
+
+def valor_celula_fluxo(linhas: list[dict], nome_categoria: str, mes: int) -> Decimal:
+    idx = mes - 1
+    for lin in linhas:
+        if lin.get('categoria') == nome_categoria and lin.get('nivel') in ('subtotal', 'total'):
+            vals = lin.get('valores') or []
+            if idx < len(vals):
+                return Decimal(str(vals[idx] or 0))
+    return Decimal('0')
+
+
+def totais_fluxo_mes(empresa, ano: int, mes: int) -> dict:
+    """Totais da planilha do fluxo para um mês (regime de caixa)."""
+    linhas = montar_linhas_planilha(empresa, ano)
+    desp = valor_celula_fluxo(linhas, 'DESPESAS', mes)
+    inv = valor_celula_fluxo(linhas, 'INVESTIMENTO', mes)
+    dl = valor_celula_fluxo(linhas, 'DISTRIBUIÇÃO DE LUCRO', mes)
+    emp_ca = valor_celula_fluxo(linhas, 'EMPRÉSTIMOS (pagos — Conta Azul)', mes)
+    total_saidas = valor_celula_fluxo(
+        linhas, 'TOTAL SAÍDAS (D + I + L + E — pagas no mês)', mes,
+    )
+    return {
+        'receita': valor_celula_fluxo(linhas, 'RECEITA', mes),
+        'despesas': desp,
+        'investimento': inv,
+        'dist_lucro': dl,
+        'emprestimos_ca': emp_ca,
+        'total_saidas': total_saidas,
+        'parcelas_emprestimo': max(Decimal('0'), total_saidas - desp - inv - dl - emp_ca),
+    }

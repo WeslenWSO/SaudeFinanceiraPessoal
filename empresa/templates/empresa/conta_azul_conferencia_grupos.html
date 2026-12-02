@@ -27,8 +27,16 @@
       </form>
       <p class="small text-muted mt-2 mb-0">
         Regime de caixa: títulos <strong>pagos</strong> no período, agrupados pelo plano (4.01, 4.02, 5.02…).
-        Máx. {{ max_dias_sync }} dias por consulta.
+        Use <strong>exatamente um mês</strong> (dia 1 ao último dia) — máx. {{ max_dias_sync }} dias.
+        Intervalo do ano inteiro é rejeitado e volta ao mês atual.
       </p>
+      <p class="small mb-1 mt-2">Atalhos {{ ano_atalhos }}:</p>
+      <div class="d-flex flex-wrap gap-1">
+        {% for m in meses_atalhos %}
+        <a class="btn btn-outline-secondary btn-sm py-0 px-2{% if m.data_de == data_de and m.data_ate == data_ate %} active{% endif %}"
+           href="?data_de={{ m.data_de|date:'Y-m-d' }}&data_ate={{ m.data_ate|date:'Y-m-d' }}">{{ m.nome|slice:":3" }}</a>
+        {% endfor %}
+      </div>
     </div>
   </div>
 
@@ -47,9 +55,27 @@
           R$ {{ conferencia.diferenca_total|floatformat:2 }}
         </span>
       </p>
-      <p class="small text-muted">
-        Faltando no SF: {{ conferencia.titulos_so_ca }} título(s) (R$ {{ conferencia.valor_so_ca|floatformat:2 }}).
+      <p class="small text-muted mb-1">
+        Faltando no SF (só no CA): {{ conferencia.titulos_so_ca }} título(s) (R$ {{ conferencia.valor_so_ca|floatformat:2 }}).
+        · Só no SF: {{ conferencia.titulos_so_sf }} (R$ {{ conferencia.valor_so_sf|floatformat:2 }}).
       </p>
+      {% if fluxo_mes %}
+      <div class="alert alert-info py-2 small mb-2">
+        <strong>Fluxo de caixa</strong> (mesmo mês) — linha <em>TOTAL SAÍDAS</em>:
+        R$ {{ fluxo_mes.total_saidas|floatformat:2 }}
+        (D {{ fluxo_mes.despesas|floatformat:2 }}
+        + I {{ fluxo_mes.investimento|floatformat:2 }}
+        + L {{ fluxo_mes.dist_lucro|floatformat:2 }}
+        + E CA {{ fluxo_mes.emprestimos_ca|floatformat:2 }}
+        {% if fluxo_mes.parcelas_emprestimo %} + parcelas contrato {{ fluxo_mes.parcelas_emprestimo|floatformat:2 }}{% endif %}).
+        <br>
+        Dif. <strong>Conta Azul − Fluxo TOTAL SAÍDAS</strong>:
+        <span class="fw-bold">R$ {{ fluxo_mes.dif_ca_fluxo|floatformat:2 }}</span>
+        (conferência CAP×API: R$ {{ fluxo_mes.dif_conferencia_ca_sf|floatformat:2 }}).
+        Se o 2º valor for ~0 e o 1º ~R$ 250, a diferença está fora do escopo CAP com ID CA
+        (ex.: parcelas de empréstimo no fluxo).
+      </div>
+      {% endif %}
       <div class="table-responsive">
         <table class="table table-sm table-striped align-middle">
           <thead class="table-light">
@@ -77,6 +103,11 @@
             {% for d in lg.valor_dif %}
             <tr class="small text-warning">
               <td colspan="4" class="ps-4">Δ valor: R$ {{ d.valor_ca|floatformat:2 }} (CA) vs R$ {{ d.valor_sf|floatformat:2 }} (SF) — {{ d.descricao|truncatechars:50 }}</td>
+            </tr>
+            {% endfor %}
+            {% for d in lg.so_sf %}
+            <tr class="small text-secondary">
+              <td colspan="4" class="ps-4">+ só no SF: R$ {{ d.valor_sf|floatformat:2 }} — {{ d.descricao|truncatechars:60 }}</td>
             </tr>
             {% endfor %}
             {% endif %}

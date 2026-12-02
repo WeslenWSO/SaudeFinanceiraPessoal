@@ -561,6 +561,7 @@ def conta_azul_conferencia_grupos(request, pk):
         )
 
     conferencia = None
+    fluxo_mes = None
     erro_api = ''
     if config.tem_refresh_token():
         try:
@@ -569,6 +570,35 @@ def conta_azul_conferencia_grupos(request, pk):
             erro_api = str(exc)
     else:
         erro_api = 'Conta Azul não conectada.'
+
+    # Um mês civil fechado → comparar também com TOTAL SAÍDAS do fluxo
+    from calendar import monthrange
+
+    from fluxo_de_caixa.services.montar_fluxo_mensal import totais_fluxo_mes
+
+    if (
+        data_de.day == 1
+        and data_de.year == data_ate.year
+        and data_de.month == data_ate.month
+        and data_ate.day == monthrange(data_de.year, data_de.month)[1]
+    ):
+        fluxo_mes = totais_fluxo_mes(empresa, data_de.year, data_de.month)
+        if conferencia and fluxo_mes:
+            fluxo_mes['dif_ca_fluxo'] = conferencia['total_ca'] - fluxo_mes['total_saidas']
+            fluxo_mes['dif_conferencia_ca_sf'] = conferencia['diferenca_total']
+
+    from fluxo_de_caixa.services.montar_fluxo_mensal import MESES_NOME
+
+    ano_atalhos = data_de.year
+    meses_atalhos = []
+    for m in range(1, 13):
+        ult = monthrange(ano_atalhos, m)[1]
+        meses_atalhos.append({
+            'numero': m,
+            'nome': MESES_NOME[m - 1],
+            'data_de': date(ano_atalhos, m, 1),
+            'data_ate': date(ano_atalhos, m, ult),
+        })
 
     return render(
         request,
@@ -579,8 +609,11 @@ def conta_azul_conferencia_grupos(request, pk):
             'data_de': data_de,
             'data_ate': data_ate,
             'conferencia': conferencia,
+            'fluxo_mes': fluxo_mes,
             'erro_api': erro_api,
             'max_dias_sync': MAX_DIAS_SYNC_CONTA_AZUL,
+            'meses_atalhos': meses_atalhos,
+            'ano_atalhos': ano_atalhos,
         },
     )
 
