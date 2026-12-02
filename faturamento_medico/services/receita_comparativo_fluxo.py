@@ -41,7 +41,7 @@ def status_agendamento_elegivel_faturamento(status_txt: str | None) -> bool:
 def q_faturamento_status_agendamento_elegivel():
     """Filtro OR em SQL (aproximação das regras acima)."""
     return (
-        Q(status_agendamento__icontains='aguard', status_agendamento__icontains='fatur')
+        Q(status_agendamento__icontains='aguard') & Q(status_agendamento__icontains='fatur')
         | Q(status_agendamento__icontains='conclu')
         | Q(status_agendamento__icontains='realiz')
     )
