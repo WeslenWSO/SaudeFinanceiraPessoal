@@ -886,7 +886,7 @@ def _aba_dashboard_padrao() -> str:
         return 'faturamento'
     if ana:
         return 'analises'
-    return 'financeiro'
+    return 'analises'
 
 
 def _aba_dashboard(request) -> str:

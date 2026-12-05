@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# Abas no /dash/ — False oculta o link (acesso direto: ?aba=financeiro|faturamento|analises)
-ABA_FINANCEIRO_DASHBOARD_VISIVEL = True
-ABA_FATURAMENTO_DASHBOARD_VISIVEL = True
+# Abas no /dash/ — False oculta o link (acesso direto ?aba=… cai na aba padrão disponível)
+ABA_FINANCEIRO_DASHBOARD_VISIVEL = False
+ABA_FATURAMENTO_DASHBOARD_VISIVEL = False
 ABA_ANALISES_DASHBOARD_VISIVEL = True
 
 
