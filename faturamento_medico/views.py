@@ -8823,7 +8823,7 @@ def importar_unimed(request):
             except ValueError as e:
                 logger.warning('Importação UNIMED rejeitada (%s): %s', nome, e)
                 return _redirect_com_erro(str(e))
-        except Exception as e:
+            except Exception as e:
                 logger.exception('Falha na importação UNIMED (%s)', nome)
                 from django.db import IntegrityError
 
@@ -8834,7 +8834,7 @@ def importar_unimed(request):
                     )
                 return _redirect_com_erro(str(e))
 
-        return redirect('faturamento_medico:ftlistar')
+            return redirect('faturamento_medico:ftlistar')
 
         return _render_importar()
     except Exception as e:
@@ -9504,7 +9504,7 @@ def toggle_conferencia_item(request, pk):
         if faturamento_tem_lote_interno(item.faturamento):
             item.status_conferencia = 'LOTE OK'
         else:
-        item.status_conferencia = 'CONFERIDO'
+            item.status_conferencia = 'CONFERIDO'
     elif item.status_conferencia in ('CONFERIDO', 'LOTE OK'):
         item.status_conferencia = 'PENDENTE'
 
