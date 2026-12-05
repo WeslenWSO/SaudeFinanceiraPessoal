@@ -183,7 +183,7 @@ def _filtros_listagem_faturamento(request, use_session_fallback=False):
     def pick(key, default=''):
         # Parâmetro presente na URL (mesmo vazio) tem prioridade sobre a sessão
         if key in g:
-            v = g.get(key)
+        v = g.get(key)
             return str(v).strip() if v is not None else ''
         if use_session_fallback:
             sv = sess.get(key)
@@ -192,7 +192,7 @@ def _filtros_listagem_faturamento(request, use_session_fallback=False):
         return default
 
     if 'convenio' in g:
-        convenios = [c.strip() for c in g.getlist('convenio') if c and str(c).strip()]
+    convenios = [c.strip() for c in g.getlist('convenio') if c and str(c).strip()]
     elif use_session_fallback:
         convenios = _convenios_from_sess(sess.get('convenio'))
     else:
@@ -2738,7 +2738,7 @@ def listar_faturamentos(request):
 
 
 def _render_listar_faturamentos(request, *, empresa_id, tem_filtros_url: bool):
-    faturamentos = FaturamentoMedico.objects.filter(empresa_id=empresa_id).order_by('-data')
+        faturamentos = FaturamentoMedico.objects.filter(empresa_id=empresa_id).order_by('-data')
 
     filtros = _filtros_listagem_faturamento(request, use_session_fallback=not tem_filtros_url)
     faturamentos = _aplicar_filtros_faturamento_qs(faturamentos, filtros, empresa_id=empresa_id)
@@ -5722,9 +5722,9 @@ def _pool_precos_convenio(empresa_id, convenio_nome):
 
     tabelas = list(
         TabelaPreco.objects.filter(
-            empresa_id=empresa_id,
-            convenio__in=convenios,
-        ).select_related('codigo_servico')
+        empresa_id=empresa_id,
+        convenio__in=convenios,
+    ).select_related('codigo_servico')
     )
     pool['tabelas'] = tabelas
     for tabela in tabelas:
@@ -6759,7 +6759,7 @@ def download_documento(request, pk):
     )
     if inline:
         response['Cache-Control'] = 'private, max-age=300'
-    return response
+            return response
 
 
 def excluir_documento(request, pk):
@@ -8823,7 +8823,7 @@ def importar_unimed(request):
             except ValueError as e:
                 logger.warning('Importação UNIMED rejeitada (%s): %s', nome, e)
                 return _redirect_com_erro(str(e))
-            except Exception as e:
+        except Exception as e:
                 logger.exception('Falha na importação UNIMED (%s)', nome)
                 from django.db import IntegrityError
 
@@ -8834,7 +8834,7 @@ def importar_unimed(request):
                     )
                 return _redirect_com_erro(str(e))
 
-            return redirect('faturamento_medico:ftlistar')
+        return redirect('faturamento_medico:ftlistar')
 
         return _render_importar()
     except Exception as e:
@@ -9236,7 +9236,7 @@ def renomear_guias_geap(request):
             )
 
     return render(
-        request,
+                    request,
         'faturamento_medico/renomear_guias_geap.html',
         {'titulo': 'Renomear Guias'},
     )
@@ -9304,7 +9304,7 @@ def anexar_guia_manual(request):
     from faturamento_medico.services.vincular_guia_anexo import anexar_guia_por_faturamento_id
 
     resultado = anexar_guia_por_faturamento_id(
-        empresa_id=empresa_id,
+                    empresa_id=empresa_id,
         faturamento_id=faturamento_id,
         pdf_bytes=pdf_bytes,
         nome_arquivo=nome_arquivo,
@@ -9504,7 +9504,7 @@ def toggle_conferencia_item(request, pk):
         if faturamento_tem_lote_interno(item.faturamento):
             item.status_conferencia = 'LOTE OK'
         else:
-            item.status_conferencia = 'CONFERIDO'
+        item.status_conferencia = 'CONFERIDO'
     elif item.status_conferencia in ('CONFERIDO', 'LOTE OK'):
         item.status_conferencia = 'PENDENTE'
 
