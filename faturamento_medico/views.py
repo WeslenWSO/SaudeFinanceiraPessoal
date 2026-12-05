@@ -183,7 +183,7 @@ def _filtros_listagem_faturamento(request, use_session_fallback=False):
     def pick(key, default=''):
         # Parâmetro presente na URL (mesmo vazio) tem prioridade sobre a sessão
         if key in g:
-        v = g.get(key)
+            v = g.get(key)
             return str(v).strip() if v is not None else ''
         if use_session_fallback:
             sv = sess.get(key)
@@ -192,7 +192,7 @@ def _filtros_listagem_faturamento(request, use_session_fallback=False):
         return default
 
     if 'convenio' in g:
-    convenios = [c.strip() for c in g.getlist('convenio') if c and str(c).strip()]
+        convenios = [c.strip() for c in g.getlist('convenio') if c and str(c).strip()]
     elif use_session_fallback:
         convenios = _convenios_from_sess(sess.get('convenio'))
     else:
@@ -2738,7 +2738,7 @@ def listar_faturamentos(request):
 
 
 def _render_listar_faturamentos(request, *, empresa_id, tem_filtros_url: bool):
-        faturamentos = FaturamentoMedico.objects.filter(empresa_id=empresa_id).order_by('-data')
+    faturamentos = FaturamentoMedico.objects.filter(empresa_id=empresa_id).order_by('-data')
 
     filtros = _filtros_listagem_faturamento(request, use_session_fallback=not tem_filtros_url)
     faturamentos = _aplicar_filtros_faturamento_qs(faturamentos, filtros, empresa_id=empresa_id)
@@ -6759,7 +6759,7 @@ def download_documento(request, pk):
     )
     if inline:
         response['Cache-Control'] = 'private, max-age=300'
-            return response
+    return response
 
 
 def excluir_documento(request, pk):
