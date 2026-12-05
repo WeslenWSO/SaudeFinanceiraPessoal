@@ -141,14 +141,14 @@
                                     </td>
                                     <td class="col-categoria sticky-col-2{% if linha.indent %} ps-3 ps-md-4{% endif %}">
                                         {% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %}
-                                        <strong class="{% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% elif linha.bloco == 'investimento' %}text-investimento{% endif %}">{{ linha.categoria }}</strong>
+                                        <strong class="{% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' or linha.bloco == 'estorno' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% elif linha.bloco == 'investimento' %}text-investimento{% endif %}">{{ linha.categoria }}</strong>
                                         {% elif linha.nivel == 'grupo' %}
                                         {% if linha.grupo_key %}
-                                        <button type="button" class="btn btn-link btn-sm p-0 me-1 align-baseline fluxo-grupo-toggle text-reset" aria-expanded="true" title="Expandir ou retrair categorias">
-                                            <i class="fas fa-chevron-down fluxo-grupo-ico small"></i>
+                                        <button type="button" class="fluxo-grupo-toggle" aria-expanded="true" title="Expandir ou retrair categorias">
+                                            <i class="fas fa-angle-down fluxo-grupo-ico" aria-hidden="true"></i>
                                         </button>
                                         {% endif %}
-                                        <span class="fw-bold text-uppercase {% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% else %}text-investimento{% endif %} fluxo-grupo-titulo{% if linha.grupo_key %} fluxo-grupo-titulo-clicavel{% endif %}">{{ linha.categoria }}</span>
+                                        <span class="fw-bold text-uppercase {% if linha.bloco == 'despesa' or linha.bloco == 'emprestimo' or linha.bloco == 'estorno' %}text-despesa{% elif linha.bloco == 'receita' %}text-receita{% else %}text-investimento{% endif %} fluxo-grupo-titulo{% if linha.grupo_key %} fluxo-grupo-titulo-clicavel{% endif %}">{{ linha.categoria }}</span>
                                         {% else %}
                                         <span class="text-item">{{ linha.categoria }}</span>
                                         {% endif %}
@@ -156,7 +156,7 @@
                                     {% for val in linha.valores %}
                                     {% with mes_idx=forloop.counter %}
                                     {% with ref=linha.valores_ref|fluxo_item:mes_idx dif=linha.valores_dif|fluxo_item:mes_idx %}
-                                    <td data-valor="{{ val|default:0 }}" class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
+                                    <td data-valor="{{ val|default:0 }}" class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' or linha.bloco == 'estorno' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
                                         <div>
                                         {% if val and linha.categoria_id and linha.nivel == 'item' %}
                                         <a href="{% url_lancamentos_fluxo ano mes_idx linha.categoria_id linha.bloco %}"
@@ -193,7 +193,7 @@
                     Fonte: <strong>Conta Azul</strong>.
                     <span class="d-none d-md-inline">
                     <strong>Grupo</strong> = categoria pai no CA.
-                    Tipo R / D / I / L / E.
+                    Tipo R / T / D / I / L / E.
                     Resultado geral = Receita − total saídas (D+I+L+E).
                     Para conferir com o Conta Azul (despesas pagas no período), use
                     <strong>TOTAL SAÍDAS</strong> — não o resultado geral (já inclui receitas).
@@ -220,6 +220,8 @@
 .fluxo-planilha tr.bloco-emprestimo.nivel-grupo td { background-color: #fff0f1; }
 .fluxo-planilha tr.bloco-despesa.nivel-grupo td { background-color: #fff8f8; }
 .fluxo-planilha tr.bloco-receita.nivel-grupo td { background-color: #f8fbff; }
+.fluxo-planilha tr.bloco-estorno.nivel-subtotal td { background-color: #fff8e6; border-top: 2px solid #e67700; }
+.fluxo-planilha tr.bloco-estorno.nivel-grupo td { background-color: #fffbf0; }
 .fluxo-planilha tr.bloco-investimento.nivel-grupo td { background-color: #f8fbff; }
 .fluxo-planilha tr.nivel-resultado td,
 .fluxo-planilha tr.nivel-total td { background-color: #e8f5e9; border-top: 2px solid #198754; }
@@ -227,11 +229,43 @@
 .fluxo-cel-link { border-bottom: 1px dashed transparent; }
 .fluxo-cel-link:hover { border-bottom-color: currentColor; text-decoration: underline !important; cursor: pointer; }
 .fluxo-grupo-titulo-clicavel { cursor: pointer; }
-.fluxo-grupo-toggle { vertical-align: baseline; line-height: 1; }
+/* Expandir grupo — seta discreta como no Conta Azul */
+.fluxo-grupo-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  padding: 0;
+  margin: 0 0.35rem 0 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: #9aa0a6;
+  vertical-align: middle;
+  cursor: pointer;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.fluxo-grupo-toggle:hover { color: #5f6368; }
+.fluxo-grupo-toggle:focus,
+.fluxo-grupo-toggle:active {
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: #5f6368;
+}
+.fluxo-grupo-toggle .fluxo-grupo-ico {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+}
 .fluxo-view-sintetico tr.fluxo-linha-item { display: none; }
 .fluxo-view-sintetico .fluxo-grupo-toggle { visibility: hidden; pointer-events: none; }
 tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
-.fluxo-ocultar-receitas tr.bloco-receita { display: none; }
+.fluxo-ocultar-receitas tr.bloco-receita,
+.fluxo-ocultar-receitas tr.bloco-estorno { display: none; }
 .fluxo-toolbar .btn-primary,
 .fluxo-toolbar .btn.active {
   background-color: #dc3545 !important;
@@ -386,16 +420,21 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
     return (n < 0 ? '-R$ ' : 'R$ ') + abs;
   }
 
-  function serieReceita() {
-    var row = table.querySelector('tr.bloco-receita.nivel-subtotal');
+  function serieSubtotalBloco(blocoClass) {
+    var row = table.querySelector('tr.' + blocoClass + '.nivel-subtotal');
     if (!row) return [];
     return Array.prototype.map.call(row.querySelectorAll('td[data-valor]'), function (td) {
       return parseFloat(td.dataset.valor) || 0;
     });
   }
 
+  function serieReceita() {
+    return serieSubtotalBloco('bloco-receita');
+  }
+
   function ajustarResultadosSemReceita(on) {
     var rec = serieReceita();
+    var est = serieSubtotalBloco('bloco-estorno');
     table.querySelectorAll('tr.bloco-resultado').forEach(function (row) {
       var rotulo = row.querySelector('.col-categoria strong');
       if (rotulo) {
@@ -404,7 +443,7 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
       }
       row.querySelectorAll('td[data-valor]').forEach(function (td, i) {
         var orig = parseFloat(td.dataset.valor) || 0;
-        var shown = on ? orig - (rec[i] || 0) : orig;
+        var shown = on ? orig - (rec[i] || 0) + (est[i] || 0) : orig;
         var alvo = td.querySelector('div');
         if (alvo) alvo.textContent = fmtMoeda(shown);
         td.classList.toggle('text-despesa', shown < -0.005);
@@ -461,8 +500,8 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
     var ico = header.querySelector('.fluxo-grupo-ico');
     if (btn) btn.setAttribute('aria-expanded', aberto ? 'true' : 'false');
     if (ico) {
-      ico.classList.toggle('fa-chevron-down', aberto);
-      ico.classList.toggle('fa-chevron-right', !aberto);
+      ico.classList.toggle('fa-angle-down', aberto);
+      ico.classList.toggle('fa-angle-right', !aberto);
     }
   }
 

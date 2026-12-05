@@ -958,7 +958,21 @@ def _grupo_categoria_ca(item: dict, por_id: dict[str, dict]) -> str:
     return ''
 
 
-def _tipo_categoria_ca(item: dict) -> str:
+def _categoria_eh_estorno_receita_ca(item: dict, grupo: str = '') -> bool:
+    """Grupo/plano 4.00 — estorno da receita (Conta Azul)."""
+    codigo = str(item.get('codigo') or '').strip().upper().replace(',', '.')
+    grupo_u = (grupo or '').strip().upper().replace(',', '.')
+    nome = str(item.get('nome') or item.get('descricao') or '').strip().upper()
+    if codigo.startswith('4.00') or grupo_u.startswith('4.00'):
+        return True
+    if 'ESTORNO' in nome and codigo.startswith('4.'):
+        return codigo.startswith('4.00')
+    return False
+
+
+def _tipo_categoria_ca(item: dict, grupo: str = '') -> str:
+    if _categoria_eh_estorno_receita_ca(item, grupo):
+        return 'T'
     tipo_api = str(item.get('tipo') or '').upper()
     return 'R' if tipo_api == 'RECEITA' else 'D'
 
@@ -982,8 +996,8 @@ def importar_categorias(empresa, client: ContaAzulClient, *, dry_run: bool = Fal
     for item in itens:
         ca_id = _id_categoria_ca(item)
         nome = str(item.get('nome') or item.get('descricao') or 'Sem nome')[:100]
-        tipo = _tipo_categoria_ca(item)
         grupo = _grupo_categoria_ca(item, por_id)
+        tipo = _tipo_categoria_ca(item, grupo)
         sintetico = 'S' if ca_id in pais_com_filhos or ca_id.lower() in pais_com_filhos else 'A'
         codigo = str(item.get('codigo') or '').strip()[:30]
         if not ca_id:
@@ -1008,7 +1022,7 @@ def importar_categorias(empresa, client: ContaAzulClient, *, dry_run: bool = Fal
             if obj:
                 obj.conta_azul_id = ca_id
                 obj.nome = nome
-                if tipo in ('R', 'D'):
+                if tipo in ('R', 'D', 'T'):
                     obj.tipo = tipo
                 obj.classificacao = codigo or obj.classificacao or nome[:30]
                 obj.sintetico = sintetico

@@ -245,7 +245,7 @@ def _linha_planilha(
     bloco: str = 'receita',
     grupo_key: str | None = None,
 ) -> dict:
-    negativo = bloco in ('despesa', 'investimento', 'lucro')
+    negativo = bloco in ('despesa', 'investimento', 'lucro', 'estorno')
     return {
         'grupo': grupo,
         'categoria': categoria,
@@ -306,6 +306,15 @@ def _bloco_categorias_planilha(
             item['grupo_key'] = gkey
         linhas.extend(itens)
     return linhas
+
+
+def _receita_liquida_planilha(
+    total_rec: list[Decimal],
+    total_estorno: list[Decimal],
+) -> list[Decimal]:
+    n = len(total_rec)
+    est = total_estorno if total_estorno else _zeros(n)
+    return [total_rec[i] - (est[i] if i < len(est) else Decimal('0')) for i in range(n)]
 
 
 def _linha_resultado(
@@ -443,12 +452,14 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
     n = len(list(meses))
     categorias = list(Categoria.objects.filter(empresa=empresa))
     rec_cats = [c for c in categorias if c.tipo == 'R']
+    estorno_cats = [c for c in categorias if c.tipo == 'T']
     desp_cats = [c for c in categorias if c.tipo == 'D']
     inv_cats = [c for c in categorias if c.tipo == 'I']
     lucro_cats = [c for c in categorias if c.tipo == 'L']
     emp_cats = [c for c in categorias if c.tipo == 'E']
 
     mapa_rec = _mapa_receitas_por_categoria_mes(empresa, ano)
+    mapa_est = _mapa_receitas_por_categoria_mes(empresa, ano)
     mapa_desp = _mapa_despesas_por_categoria_mes(empresa, ano, 'D')
     mapa_inv = _mapa_despesas_por_categoria_mes(empresa, ano, 'I')
     mapa_lucro = _mapa_despesas_por_categoria_mes(empresa, ano, 'L')
@@ -456,6 +467,8 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
 
     linhas: list[dict] = []
     total_rec = _serie_tipo(mapa_rec, rec_cats, meses)
+    total_est = _serie_tipo(mapa_est, estorno_cats, meses)
+    total_rec_liq = _receita_liquida_planilha(total_rec, total_est)
     total_desp = _serie_tipo(mapa_desp, desp_cats, meses)
     total_inv = _serie_tipo(mapa_inv, inv_cats, meses)
     total_dl = _serie_tipo(mapa_lucro, lucro_cats, meses)
@@ -467,16 +480,29 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
         )
         linhas.extend(_bloco_categorias_planilha(rec_cats, mapa_rec, meses, bloco='receita'))
 
+    # 1b. ESTORNO DE RECEITA (tipo T — grupo 4.00)
+    if _tem_movimento(total_est) or estorno_cats:
+        linhas.append(
+            _linha_planilha(
+                grupo='TIPO T',
+                categoria='ESTORNO DE RECEITA',
+                valores=total_est,
+                nivel='subtotal',
+                bloco='estorno',
+            )
+        )
+        linhas.extend(_bloco_categorias_planilha(estorno_cats, mapa_est, meses, bloco='estorno'))
+
     # 2. DESPESAS (tipo D)
     linhas.append(
         _linha_planilha(grupo='TIPO D', categoria='DESPESAS', valores=total_desp, nivel='subtotal', bloco='despesa')
     )
     linhas.extend(_bloco_categorias_planilha(desp_cats, mapa_desp, meses, bloco='despesa'))
 
-    # 3. Resultado: Receita − Despesas
+    # 3. Resultado: Receita − Estorno − Despesas
     linhas.append(
         _linha_resultado(
-            total_rec, total_desp,
+            total_rec_liq, total_desp,
             categoria='RESULTADO (Receita − Despesas)',
         )
     )
@@ -490,7 +516,7 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
     # 5. Resultado: Receita − Despesas − Investimento
     linhas.append(
         _linha_resultado(
-            total_rec, total_desp, total_inv=total_inv,
+            total_rec_liq, total_desp, total_inv=total_inv,
             categoria='RESULTADO (Receita − Despesas − Investimento)',
         )
     )
@@ -503,7 +529,7 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
 
     # 7. Resultado após distribuição
     resultado_pos_dl = [
-        total_rec[i] - total_desp[i] - total_inv[i] - total_dl[i] for i in range(n)
+        total_rec_liq[i] - total_desp[i] - total_inv[i] - total_dl[i] for i in range(n)
     ]
     linhas.append(
         _linha_planilha(
@@ -536,7 +562,7 @@ def montar_linhas_planilha(empresa, ano: int) -> list[dict]:
     linhas.extend(emp_linhas)
     total_emp = _somar_listas(total_emp_ca, total_emp_parcelas)
     total_saidas = _somar_listas(total_desp, total_inv, total_dl, total_emp)
-    resultado_geral = [total_rec[i] - total_saidas[i] for i in range(n)]
+    resultado_geral = [total_rec_liq[i] - total_saidas[i] for i in range(n)]
     linhas.append(
         _linha_planilha(
             grupo='CONFERÊNCIA',

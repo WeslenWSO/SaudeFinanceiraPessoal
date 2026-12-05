@@ -81,7 +81,9 @@ def lancamentos_celula(request):
 
     if mes < 1 or mes > 12:
         raise Http404('Mês inválido')
-    if not categoria_id or bloco not in ('receita', 'despesa', 'investimento', 'lucro', 'emprestimo'):
+    if not categoria_id or bloco not in (
+        'receita', 'estorno', 'despesa', 'investimento', 'lucro', 'emprestimo',
+    ):
         raise Http404('Parâmetros inválidos')
 
     empresa_id = request.session.get('empresa_id')
@@ -98,6 +100,9 @@ def lancamentos_celula(request):
     if bloco == 'receita':
         if categoria.tipo != 'R':
             raise Http404('Categoria não é receita')
+    elif bloco == 'estorno':
+        if categoria.tipo != 'T':
+            raise Http404('Categoria não é estorno de receita')
     elif categoria.tipo != BLOCO_TIPO_CAP.get(bloco):
         raise Http404('Categoria não pertence a este bloco')
 
@@ -105,7 +110,7 @@ def lancamentos_celula(request):
     di, df = resultado['data_inicio'], resultado['data_fim']
     categoria_label = f'{categoria.classificacao} {categoria.nome}'.strip()
 
-    if bloco == 'receita':
+    if bloco in ('receita', 'estorno'):
         legenda = 'recebido no mês'
         q = {
             'categoria': categoria_id,

@@ -14,6 +14,8 @@ from contasareceber.models import BaixaContaAReceber, ContaAReceber
 from fluxo_de_caixa.services.montar_fluxo_mensal import _cap_empresa_q
 
 BLOCO_TIPO_CAP = {
+    'receita': 'R',
+    'estorno': 'T',
     'despesa': 'D',
     'investimento': 'I',
     'lucro': 'L',
@@ -22,6 +24,7 @@ BLOCO_TIPO_CAP = {
 
 TIPO_BLOCO = {
     'R': 'receita',
+    'T': 'estorno',
     'D': 'despesa',
     'I': 'investimento',
     'L': 'lucro',
@@ -37,12 +40,12 @@ def _intervalo_mes(ano: int, mes: int) -> tuple[date, date]:
 def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: int, bloco: str) -> dict:
     """
     Retorna linhas detalhadas + total (mesma regra do montar_fluxo_mensal).
-    bloco: receita | despesa | investimento | lucro | emprestimo
+    bloco: receita | estorno | despesa | investimento | lucro | emprestimo
     """
     di, df = _intervalo_mes(ano, mes)
     linhas: list[dict] = []
 
-    if bloco == 'receita':
+    if bloco in ('receita', 'estorno'):
         baixas = (
             BaixaContaAReceber.objects.filter(
                 empresa=empresa,

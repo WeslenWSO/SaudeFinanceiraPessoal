@@ -29,6 +29,7 @@ class Categoria(models.Model):
 
     TIPO_CHOICES = (
         ('R', 'RECEITA'),
+        ('T', 'ESTORNO DE RECEITA'),
         ('D', 'DESPESAS'),
         ('I', 'INVESTIMENTO'),
         ('L', 'DISTRIBUICAO DE LUCRO'),
