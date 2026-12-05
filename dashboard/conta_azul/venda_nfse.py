@@ -93,6 +93,54 @@ def cobranca_de_venda_ca(
     return _cobranca_de_item(item, cache_cobranca)
 
 
+def _valor_item_ca_br(val: Any) -> str:
+    from decimal import Decimal
+
+    try:
+        d = Decimal(str(val))
+        return f'{d:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+    except Exception:
+        return str(val).strip()
+
+
+def _linha_item_venda_ca(it: dict) -> str:
+    for key in (
+        'descricao_servico',
+        'descricao_nfse',
+        'discriminacao',
+        'descricao_nota',
+        'texto_discriminacao',
+        'linha_discriminacao',
+    ):
+        t = _texto_de_valor(it.get(key))
+        if t:
+            return t
+    serv = it.get('servico') if isinstance(it.get('servico'), dict) else {}
+    for key in ('descricao_servico', 'descricao', 'nome'):
+        t = _texto_de_valor(serv.get(key))
+        if t:
+            return t
+    desc = _texto_de_valor(
+        it.get('descricao')
+        or it.get('nome')
+        or serv.get('descricao')
+        or serv.get('nome')
+        or it.get('detalhes')
+    )
+    if not desc:
+        return ''
+    qtd = it.get('quantidade') or it.get('qtd') or 1
+    try:
+        q_f = float(qtd)
+        q_str = str(int(q_f)) if q_f == int(q_f) else str(qtd)
+    except (TypeError, ValueError):
+        q_str = str(qtd)
+    val = it.get('valor') or it.get('valor_total') or it.get('preco') or it.get('valor_unitario')
+    if val is not None and str(val).strip():
+        return f'{q_str} {desc}. {_valor_item_ca_br(val)}'
+    return desc
+
+
 def _discriminacao_de_itens_venda(itens_raw: Any) -> str:
     if not itens_raw:
         return ''
@@ -109,30 +157,102 @@ def _discriminacao_de_itens_venda(itens_raw: Any) -> str:
     for it in itens_raw:
         if not isinstance(it, dict):
             continue
-        serv = it.get('servico') if isinstance(it.get('servico'), dict) else {}
-        desc = _texto_de_valor(
-            it.get('descricao')
-            or it.get('nome')
-            or serv.get('descricao')
-            or serv.get('nome')
-            or it.get('detalhes')
-        )
-        if not desc:
-            continue
-        qtd = it.get('quantidade') or it.get('qtd') or 1
-        val = it.get('valor') or it.get('valor_total') or it.get('preco')
-        if val is not None and str(val).strip():
-            linhas.append(f'{desc} — {qtd} x {val}')
-        else:
-            linhas.append(desc)
+        linha = _linha_item_venda_ca(it)
+        if linha:
+            linhas.append(linha)
     return '\n'.join(linhas).strip()
+
+
+_MARCADORES_COMPLEMENTO_DISC = ('PAGAMENTO', 'PACIENTE', 'PARCERIA', 'CPF:', 'CPF ')
+
+
+def _texto_eh_complemento_discriminacao(text: str) -> bool:
+    up = (text or '').upper().replace('\r', ' ')
+    return any(m in up for m in _MARCADORES_COMPLEMENTO_DISC)
+
+
+def _linhas_discriminacao_unicas(*blocos: str) -> list[str]:
+    vistas: set[str] = set()
+    out: list[str] = []
+    for bloco in blocos:
+        for linha in (bloco or '').replace('\r\n', '\n').split('\n'):
+            l = linha.strip()
+            if not l:
+                continue
+            chave = l.upper()
+            if chave in vistas:
+                continue
+            vistas.add(chave)
+            out.append(l)
+    return out
+
+
+def mesclar_discriminacao_conta_azul(*partes: str) -> str:
+    """
+    Junta linhas de serviço (itens) com PACIENTE/PAGAMENTO/etc., como na tela NFS-e do CA.
+    """
+    blocos_servico: list[str] = []
+    blocos_complemento: list[str] = []
+    for parte in partes:
+        p = (parte or '').strip()
+        if not p:
+            continue
+        linhas = [l.strip() for l in p.replace('\r\n', '\n').split('\n') if l.strip()]
+        if not linhas:
+            continue
+        if len(linhas) == 1:
+            if _texto_eh_complemento_discriminacao(linhas[0]):
+                blocos_complemento.append(linhas[0])
+            else:
+                blocos_servico.append(linhas[0])
+            continue
+        idx_comp = None
+        for i, linha in enumerate(linhas):
+            if _texto_eh_complemento_discriminacao(linha):
+                idx_comp = i
+                break
+        if idx_comp is None:
+            blocos_servico.append('\n'.join(linhas))
+        else:
+            if idx_comp > 0:
+                blocos_servico.append('\n'.join(linhas[:idx_comp]))
+            blocos_complemento.append('\n'.join(linhas[idx_comp:]))
+    ordem = _linhas_discriminacao_unicas(
+        '\n'.join(blocos_servico),
+        '\n'.join(blocos_complemento),
+    )
+    return '\n'.join(ordem).strip()
+
+
+def discriminacao_de_item_nfse_ca(item_nfse: dict | None) -> str:
+    """Texto de discriminação quando a API da NFS-e do CA já traz descrição do serviço."""
+    if not isinstance(item_nfse, dict):
+        return ''
+    partes: list[str] = []
+    for key in (
+        'discriminacao',
+        'discriminacao_servico',
+        'descricao_servico',
+        'descricao',
+        'informacao_complementar',
+        'informacoes_complementares',
+    ):
+        t = _texto_de_valor(item_nfse.get(key))
+        if t:
+            partes.append(t)
+    disc_itens = _discriminacao_de_itens_venda(
+        item_nfse.get('servicos') or item_nfse.get('itens') or item_nfse.get('servico')
+    )
+    if disc_itens:
+        partes.append(disc_itens)
+    return mesclar_discriminacao_conta_azul(*partes)
 
 
 def montar_discriminacao_venda_ca(envelope: dict | None, itens_payload: Any = None) -> str:
     if not isinstance(envelope, dict):
         return ''
     v = _corpo_venda(envelope)
-    candidatos: list[str] = []
+    textos_obs: list[str] = []
     for fonte in (v, envelope):
         for key in (
             'observacoes',
@@ -147,19 +267,9 @@ def montar_discriminacao_venda_ca(envelope: dict | None, itens_payload: Any = No
         ):
             t = _texto_de_valor(fonte.get(key))
             if t:
-                candidatos.append(t)
+                textos_obs.append(t)
     disc_itens = _discriminacao_de_itens_venda(itens_payload)
-    if disc_itens:
-        candidatos.append(disc_itens)
-
-    for t in candidatos:
-        up = t.upper()
-        if any(m in up for m in ('PAGAMENTO', 'PACIENTE', 'EXAME', 'PROCEDIMENTO', 'CPF:')):
-            return t
-    for t in candidatos:
-        if len(t) >= 30:
-            return t
-    return candidatos[0] if candidatos else ''
+    return mesclar_discriminacao_conta_azul(disc_itens, *textos_obs)
 
 
 def _garantir_pagamento_na_discriminacao(disc: str, forma_txt: str) -> str:
@@ -218,7 +328,9 @@ def enriquecer_campos_nfse_com_venda_ca(
     except ContaAzulAPIError:
         itens_payload = None
 
-    disc = montar_discriminacao_venda_ca(envelope, itens_payload)
+    disc_venda = montar_discriminacao_venda_ca(envelope, itens_payload)
+    disc_nfse = discriminacao_de_item_nfse_ca(item_nfse)
+    disc = mesclar_discriminacao_conta_azul(disc_nfse, disc_venda)
     item_pg = _item_pagamento_de_venda(envelope)
     forma_txt = _texto_forma_pagamento_item(item_pg)
     if disc:

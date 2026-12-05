@@ -61,6 +61,46 @@ def discriminacao_valor_coerente(
     return abs(total - valor_nf) <= _EPS
 
 
+def _primeira_linha_servico_discriminacao(discriminacao: str) -> str:
+    """Linha de procedimento antes de PACIENTE/PAGAMENTO (cabeçalho da NFS-e)."""
+    for linha in (discriminacao or '').replace('\r\n', '\n').split('\n'):
+        l = linha.strip()
+        if not l:
+            continue
+        up = l.upper()
+        if up.startswith('PACIENTE:') or 'PAGAMENTO:' in up or up.startswith('PARCERIA:'):
+            continue
+        if 'PACIENTE:' in up and ' / ' in up:
+            continue
+        return l
+    return ''
+
+
+def discriminacao_ca_deve_atualizar(atual: str | None, nova: str | None) -> bool:
+    """
+    True quando a discriminação vinda do CA é mais completa (ex.: falta linha do exame na nota local).
+    """
+    atual = (atual or '').strip()
+    nova = (nova or '').strip()
+    if not nova:
+        return False
+    if not atual:
+        return True
+    if atual == nova:
+        return False
+    if nova in atual:
+        return False
+    if atual in nova:
+        return True
+    serv_atual = _primeira_linha_servico_discriminacao(atual)
+    serv_nova = _primeira_linha_servico_discriminacao(nova)
+    if serv_nova and not serv_atual:
+        return True
+    linhas_a = [l for l in atual.splitlines() if l.strip()]
+    linhas_n = [l for l in nova.splitlines() if l.strip()]
+    return len(linhas_n) > len(linhas_a)
+
+
 def extrair_id_venda_conta_azul(observacoes: str | None) -> str:
     if not observacoes:
         return ''

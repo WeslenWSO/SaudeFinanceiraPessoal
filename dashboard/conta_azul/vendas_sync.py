@@ -37,6 +37,7 @@ def _upsert_venda_de_envelope(
     *,
     cache_cobranca: dict[str, Cobranca] | None,
     dry_run: bool,
+    itens_payload: Any = None,
 ) -> tuple[bool, bool]:
     """Retorna (criado, ok)."""
     v = envelope.get('venda') if isinstance(envelope.get('venda'), dict) else envelope
@@ -48,7 +49,7 @@ def _upsert_venda_de_envelope(
     data_v = _parse_data_venda(v.get('data_compromisso') or v.get('data'))
     cob = cobranca_de_venda_ca(envelope, cache_cobranca=cache_cobranca)
     caixa = caixa_acerto_de_venda_ca(empresa.pk, envelope)
-    disc = montar_discriminacao_venda_ca(envelope)
+    disc = montar_discriminacao_venda_ca(envelope, itens_payload)
     vend = envelope.get('vendedor') if isinstance(envelope.get('vendedor'), dict) else {}
     cp = v.get('condicao_pagamento') if isinstance(v.get('condicao_pagamento'), dict) else {}
     nsu = str(cp.get('nsu') or '').strip()[:100]
@@ -111,11 +112,17 @@ def importar_vendas_conta_azul(
         if not envelope:
             stats['detalhes_erro'] += 1
             continue
+        itens_payload: Any = None
+        try:
+            itens_payload = client.buscar_itens_venda(vid)
+        except ContaAzulAPIError:
+            itens_payload = None
         created, ok = _upsert_venda_de_envelope(
             empresa,
             envelope,
             cache_cobranca=cache_cobranca,
             dry_run=dry_run,
+            itens_payload=itens_payload,
         )
         if not ok:
             stats['erros'] += 1
@@ -178,7 +185,10 @@ def aplicar_venda_cache_em_nota(nota, venda: VendaContaAzul) -> list[str]:
     if venda.nsu and not (nota.nsu or '').strip():
         nota.nsu = venda.nsu
         campos.append('nsu')
-    from notasfiscais.discriminacao_nfse import discriminacao_e_resumo_placeholder_ca
+    from notasfiscais.discriminacao_nfse import (
+        discriminacao_ca_deve_atualizar,
+        discriminacao_e_resumo_placeholder_ca,
+    )
 
     resumo = (venda.discriminacao_resumo or '').strip()
     if resumo:
@@ -187,6 +197,7 @@ def aplicar_venda_cache_em_nota(nota, venda: VendaContaAzul) -> list[str]:
             not disc
             or discriminacao_e_resumo_placeholder_ca(disc)
             or ('PAGAMENTO' in resumo.upper() and 'PAGAMENTO' not in disc.upper())
+            or discriminacao_ca_deve_atualizar(disc, resumo)
         )
         if substituir and resumo != disc:
             nota.discriminacao = resumo

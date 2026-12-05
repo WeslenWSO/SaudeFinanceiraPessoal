@@ -344,6 +344,7 @@ def importar_nfse_prestador_conta_azul(
                 cancelamento_ca = status_ca_cancelado(item)
                 if existente:
                     from notasfiscais.discriminacao_nfse import (
+                        discriminacao_ca_deve_atualizar,
                         discriminacao_e_resumo_placeholder_ca,
                         discriminacao_valor_coerente,
                     )
@@ -372,6 +373,11 @@ def importar_nfse_prestador_conta_azul(
                             elif nova and 'PAGAMENTO' in nova.upper() and 'PAGAMENTO' not in (
                                 existente.discriminacao or ''
                             ).upper():
+                                setattr(existente, k, v)
+                            elif nova and discriminacao_ca_deve_atualizar(
+                                existente.discriminacao or '',
+                                nova,
+                            ):
                                 setattr(existente, k, v)
                             continue
                         if k == 'forma_pagamento' and v is not None:
