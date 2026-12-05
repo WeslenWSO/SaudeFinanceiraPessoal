@@ -26,10 +26,24 @@
     </div>
   </div>
 
+  {% if resultado.linhas %}
+  <div class="mb-3">
+    <button type="button" class="btn btn-primary btn-sm" id="btn-alterar-categoria-fluxo">
+      <i class="fas fa-tags"></i> Alterar categoria dos selecionados
+    </button>
+    <small class="text-muted ms-2">Marque os lançamentos e escolha a nova categoria no modal.</small>
+  </div>
+  {% endif %}
+
   <div class="table-responsive">
     <table class="table table-sm table-hover align-middle">
       <thead class="table-light">
         <tr>
+          {% if resultado.linhas %}
+          <th class="text-center" style="width: 2.5rem;">
+            <input type="checkbox" id="select-all-lancamentos" title="Selecionar todos" aria-label="Selecionar todos">
+          </th>
+          {% endif %}
           <th>Data</th>
           <th>Origem</th>
           <th>Descrição</th>
@@ -41,6 +55,12 @@
       <tbody>
         {% for lin in resultado.linhas %}
         <tr>
+          <td class="text-center">
+            <input type="checkbox" class="lancamento-checkbox-fluxo" value="{{ lin.item_key }}"
+                   data-descricao="{{ lin.descricao|escape }}"
+                   data-valor="R$ {{ lin.valor|moeda_br }}"
+                   aria-label="Selecionar lançamento">
+          </td>
           <td class="text-nowrap">{{ lin.data|date:"d/m/Y" }}</td>
           <td><span class="badge bg-secondary">{{ lin.origem }}</span></td>
           <td>{{ lin.descricao }}</td>
@@ -52,14 +72,16 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
+          <td colspan="7" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
         </tr>
         {% endfor %}
       </tbody>
       {% if resultado.linhas %}
       <tfoot class="table-secondary fw-bold">
         <tr>
-          <td colspan="4">Total</td>
+          <td></td>
+          <td colspan="3">Total</td>
+          <td></td>
           <td class="text-end">R$ {{ resultado.total|moeda_br }}</td>
           <td></td>
         </tr>
@@ -68,4 +90,174 @@
     </table>
   </div>
 </div>
+
+{% if resultado.linhas %}
+<div class="modal fade" id="modalAlterarCategoriaFluxo" tabindex="-1" aria-labelledby="modalAlterarCategoriaFluxoLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalAlterarCategoriaFluxoLabel">
+          <i class="fas fa-tags me-2"></i>Alterar categoria
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <form id="formAlterarCategoriaFluxo" method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}">
+        {% csrf_token %}
+        <input type="hidden" name="ano" value="{{ ano }}">
+        <input type="hidden" name="mes" value="{{ mes }}">
+        <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+        <input type="hidden" name="bloco" value="{{ bloco }}">
+        <div class="modal-body">
+          <div id="selecionadosInfoFluxo"></div>
+          <div class="mb-3">
+            <label for="categoriaInputFluxo" class="form-label">Nova categoria *</label>
+            <input type="text" class="form-control" id="categoriaInputFluxo" placeholder="Digite pelo menos 4 letras para buscar..." autocomplete="off" required>
+            <input type="hidden" id="categoriaIdFluxo" name="nova_categoria_id">
+            <div class="form-text">Busca só categorias analíticas do mesmo tipo deste bloco.</div>
+            <div id="resultadosCategoriaFluxo" class="mt-2" style="max-height: 200px; overflow-y: auto; display: none;"></div>
+          </div>
+          <div class="alert alert-info small mb-0">
+            {% if bloco == 'receita' or bloco == 'estorno' %}
+            A categoria será gravada na conta a receber (CAR).
+            {% else %}
+            A categoria será gravada na conta a pagar (CAP).
+            {% endif %}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary"><i class="fas fa-check me-2"></i>Aplicar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const selectAll = document.getElementById('select-all-lancamentos');
+  const btnAlterar = document.getElementById('btn-alterar-categoria-fluxo');
+  const form = document.getElementById('formAlterarCategoriaFluxo');
+  const categoriaInput = document.getElementById('categoriaInputFluxo');
+  const categoriaIdHidden = document.getElementById('categoriaIdFluxo');
+  const resultadosDiv = document.getElementById('resultadosCategoriaFluxo');
+  const tipoBloco = '{{ tipo_categoria_bloco|escapejs }}';
+  let timeoutId;
+  let categoriaSelecionada = null;
+
+  function getCheckboxes() {
+    return document.querySelectorAll('.lancamento-checkbox-fluxo');
+  }
+
+  function buscarCategorias(termo) {
+    if (termo.length < 4) return;
+    const url = '{% url "fluxo_de_caixa:buscar_categorias" %}?q=' + encodeURIComponent(termo) +
+      '&tipo=' + encodeURIComponent(tipoBloco);
+    fetch(url)
+      .then(r => r.json())
+      .then(data => mostrarResultados(data.categorias || []))
+      .catch(() => {
+        resultadosDiv.innerHTML = '<div class="alert alert-danger">Erro ao buscar categorias.</div>';
+        resultadosDiv.style.display = 'block';
+      });
+  }
+
+  function mostrarResultados(categorias) {
+    if (!categorias.length) {
+      resultadosDiv.innerHTML = '<div class="alert alert-info">Nenhuma categoria encontrada.</div>';
+      resultadosDiv.style.display = 'block';
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'list-group';
+    categorias.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'list-group-item list-group-item-action';
+      btn.innerHTML = '<strong></strong> <small class="text-muted"></small>';
+      btn.querySelector('strong').textContent = c.nome_completo || '';
+      btn.querySelector('small').textContent = c.tipo_display || '';
+      btn.addEventListener('click', function() {
+        wrap.querySelectorAll('.list-group-item').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        categoriaSelecionada = { id: String(c.id), nome: c.nome_completo };
+        categoriaInput.value = c.nome_completo;
+        categoriaIdHidden.value = c.id;
+        resultadosDiv.style.display = 'none';
+      });
+      wrap.appendChild(btn);
+    });
+    resultadosDiv.innerHTML = '';
+    resultadosDiv.appendChild(wrap);
+    resultadosDiv.style.display = 'block';
+  }
+
+  categoriaInput.addEventListener('input', function() {
+    const termo = this.value.trim();
+    clearTimeout(timeoutId);
+    if (termo.length >= 4) {
+      timeoutId = setTimeout(() => buscarCategorias(termo), 300);
+    } else {
+      resultadosDiv.style.display = 'none';
+      categoriaSelecionada = null;
+      categoriaIdHidden.value = '';
+    }
+  });
+
+  if (selectAll) {
+    selectAll.addEventListener('change', function() {
+      getCheckboxes().forEach(cb => { cb.checked = selectAll.checked; });
+    });
+  }
+  getCheckboxes().forEach(cb => {
+    cb.addEventListener('change', function() {
+      const all = Array.from(getCheckboxes());
+      const allOn = all.length && all.every(x => x.checked);
+      const some = all.some(x => x.checked);
+      if (selectAll) {
+        selectAll.checked = allOn;
+        selectAll.indeterminate = some && !allOn;
+      }
+    });
+  });
+
+  btnAlterar.addEventListener('click', function() {
+    const checked = document.querySelectorAll('.lancamento-checkbox-fluxo:checked');
+    if (!checked.length) {
+      alert('Selecione pelo menos um lançamento.');
+      return;
+    }
+    form.querySelectorAll('input[name="selecionados"]').forEach(el => el.remove());
+
+    const info = document.getElementById('selecionadosInfoFluxo');
+    let html = '<h6 class="mb-2">Selecionados (' + checked.length + ')</h6><ul class="list-group mb-3">';
+    checked.forEach(cb => {
+      html += '<li class="list-group-item d-flex justify-content-between align-items-center">' +
+        (cb.dataset.descricao || cb.value) +
+        '<span class="badge bg-primary rounded-pill">' + (cb.dataset.valor || '') + '</span></li>';
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'selecionados';
+      input.value = cb.value;
+      form.appendChild(input);
+    });
+    html += '</ul>';
+    info.innerHTML = html;
+
+    categoriaInput.value = '';
+    categoriaIdHidden.value = '';
+    categoriaSelecionada = null;
+    resultadosDiv.style.display = 'none';
+    new bootstrap.Modal(document.getElementById('modalAlterarCategoriaFluxo')).show();
+  });
+
+  form.addEventListener('submit', function(e) {
+    if (!categoriaIdHidden.value) {
+      e.preventDefault();
+      alert('Selecione uma categoria na busca.');
+    }
+  });
+});
+</script>
+{% endif %}
 {% endblock %}

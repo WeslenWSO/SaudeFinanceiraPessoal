@@ -32,6 +32,77 @@ TIPO_BLOCO = {
 }
 
 
+def tipo_categoria_para_bloco(bloco: str) -> str:
+    if bloco == 'receita':
+        return 'R'
+    if bloco == 'estorno':
+        return 'T'
+    return BLOCO_TIPO_CAP.get(bloco, 'D')
+
+
+def aplicar_categoria_lancamentos_celula(
+    empresa,
+    bloco: str,
+    selecionados: list[str],
+    nova_categoria_id: int,
+) -> tuple[int, str | None]:
+    """Altera categoria dos lançamentos marcados (CAP ou CAR conforme o bloco)."""
+    tipo_esperado = tipo_categoria_para_bloco(bloco)
+    from categoria.models import Categoria
+
+    try:
+        nova = Categoria.objects.get(id=nova_categoria_id, empresa=empresa, tipo=tipo_esperado)
+    except Categoria.DoesNotExist:
+        return 0, 'Categoria não encontrada ou incompatível com este bloco.'
+
+    if nova.sintetico == 'S':
+        return 0, 'Escolha uma categoria analítica (não sintética).'
+
+    if not selecionados:
+        return 0, 'Nenhum lançamento selecionado.'
+
+    cap_ids: list[int] = []
+    car_ids: list[int] = []
+    for key in selecionados:
+        if ':' not in key:
+            continue
+        kind, raw_id = key.split(':', 1)
+        try:
+            pk = int(raw_id)
+        except ValueError:
+            continue
+        if kind == 'cap':
+            cap_ids.append(pk)
+        elif kind in ('car', 'baixa_car'):
+            car_ids.append(pk)
+
+    atualizados = 0
+    if bloco in ('receita', 'estorno'):
+        if cap_ids:
+            return 0, 'Seleção inválida para este bloco.'
+        if car_ids:
+            cars = ContaAReceber.objects.filter(id__in=car_ids, empresa=empresa)
+            for car in cars:
+                car.categoria = nova
+                car.save(update_fields=['categoria'])
+                atualizados += 1
+    else:
+        if car_ids:
+            return 0, 'Seleção inválida para este bloco.'
+        if cap_ids:
+            caps = ContasaPagar.objects.filter(
+                id__in=cap_ids,
+            ).filter(_cap_empresa_q(empresa))
+            for cap in caps:
+                cap.categoria = nova
+                cap.save(update_fields=['categoria'])
+                atualizados += 1
+
+    if atualizados == 0:
+        return 0, 'Nenhum lançamento foi atualizado.'
+    return atualizados, None
+
+
 def _intervalo_mes(ano: int, mes: int) -> tuple[date, date]:
     ultimo = monthrange(ano, mes)[1]
     return date(ano, mes, 1), date(ano, mes, ultimo)
@@ -65,6 +136,7 @@ def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: i
                 'descricao': (car.cliente or car.doc or f'CAR #{car.id}')[:120],
                 'url': reverse('contasareceber:editar', args=[car.id]),
                 'ref': car.doc or '',
+                'item_key': f'car:{car.id}',
             })
 
         cars = (
@@ -89,6 +161,7 @@ def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: i
                 'descricao': (car.cliente or car.doc or f'CAR #{car.id}')[:120],
                 'url': reverse('contasareceber:editar', args=[car.id]),
                 'ref': car.doc or '',
+                'item_key': f'car:{car.id}',
             })
     else:
         tipo = BLOCO_TIPO_CAP.get(bloco, 'D')
@@ -117,6 +190,7 @@ def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: i
                 'descricao': desc,
                 'url': reverse('contasapagar:editar', args=[cap.id]),
                 'ref': cap.numdoc or '',
+                'item_key': f'cap:{cap.id}',
             })
 
     total = sum((row['valor'] for row in linhas), Decimal('0'))

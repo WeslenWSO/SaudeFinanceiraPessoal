@@ -7,12 +7,15 @@ from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_http_methods
 
 from categoria.models import Categoria
 from empresa.models import Empresa
 from fluxo_de_caixa.services.lancamentos_celula import (
     BLOCO_TIPO_CAP,
+    aplicar_categoria_lancamentos_celula,
     listar_lancamentos_celula_fluxo,
+    tipo_categoria_para_bloco,
 )
 from fluxo_de_caixa.services.montar_fluxo_mensal import MESES_NOME
 from fluxo_de_caixa.services.comparar_receita_grid import (
@@ -71,13 +74,25 @@ def fluxo_caixa_mensal(request):
     return render(request, 'fluxo_de_caixa/fluxo_caixa_mensal.html', context)
 
 
+def _url_lancamentos_celula(ano: int, mes: int, categoria_id: int, bloco: str) -> str:
+    q = urlencode({
+        'ano': ano,
+        'mes': mes,
+        'categoria_id': categoria_id,
+        'bloco': bloco,
+    })
+    return reverse('fluxo_de_caixa:lancamentos_celula') + '?' + q
+
+
 @login_required
+@require_http_methods(['GET', 'POST'])
 def lancamentos_celula(request):
     """Drill-down: lançamentos de uma célula (categoria + mês) do fluxo."""
-    ano = int(request.GET.get('ano', datetime.now().year))
-    mes = int(request.GET.get('mes', 0))
-    categoria_id = int(request.GET.get('categoria_id') or 0)
-    bloco = (request.GET.get('bloco') or '').strip().lower()
+    params = request.GET if request.method == 'GET' else request.POST
+    ano = int(params.get('ano', datetime.now().year))
+    mes = int(params.get('mes', 0))
+    categoria_id = int(params.get('categoria_id') or 0)
+    bloco = (params.get('bloco') or '').strip().lower()
 
     if mes < 1 or mes > 12:
         raise Http404('Mês inválido')
@@ -105,6 +120,31 @@ def lancamentos_celula(request):
             raise Http404('Categoria não é estorno de receita')
     elif categoria.tipo != BLOCO_TIPO_CAP.get(bloco):
         raise Http404('Categoria não pertence a este bloco')
+
+    voltar_url = _url_lancamentos_celula(ano, mes, categoria_id, bloco)
+
+    if request.method == 'POST':
+        try:
+            nova_categoria_id = int(request.POST.get('nova_categoria_id') or 0)
+        except (TypeError, ValueError):
+            nova_categoria_id = 0
+        selecionados = request.POST.getlist('selecionados')
+        n, erro = aplicar_categoria_lancamentos_celula(
+            empresa, bloco, selecionados, nova_categoria_id,
+        )
+        if erro:
+            messages.error(request, erro)
+        else:
+            try:
+                nova_cat = Categoria.objects.get(id=nova_categoria_id, empresa=empresa)
+                nome_cat = f'{nova_cat.classificacao} {nova_cat.nome}'.strip()
+            except Categoria.DoesNotExist:
+                nome_cat = str(nova_categoria_id)
+            messages.success(
+                request,
+                f'Categoria alterada para "{nome_cat}" em {n} lançamento(s).',
+            )
+        return redirect(voltar_url)
 
     resultado = listar_lancamentos_celula_fluxo(empresa, ano, mes, categoria_id, bloco)
     di, df = resultado['data_inicio'], resultado['data_fim']
@@ -148,6 +188,8 @@ def lancamentos_celula(request):
             'resultado': resultado,
             'legenda_regime': legenda,
             'link_lista_externa': link_externa,
+            'tipo_categoria_bloco': tipo_categoria_para_bloco(bloco),
+            'lancamentos_query': request.GET.urlencode(),
         },
     )
 
@@ -191,15 +233,21 @@ def buscar_categorias(request):
         return JsonResponse({'categorias': []})
 
     categorias = Categoria.objects.filter(
-        empresa=empresa
+        empresa=empresa,
+        sintetico='A',
     ).filter(
         Q(nome__icontains=termo) | Q(classificacao__icontains=termo)
-    ).order_by('tipo', 'nome')[:20]
+    )
+    tipo_filtro = (request.GET.get('tipo') or '').strip().upper()
+    if tipo_filtro:
+        categorias = categorias.filter(tipo=tipo_filtro)
+    categorias = categorias.order_by('tipo', 'nome')[:20]
 
     categorias_data = []
     for categoria in categorias:
         tipo_display = {
             'R': 'Receita',
+            'T': 'Estorno de receita',
             'D': 'Despesa',
             'I': 'Investimento',
             'L': 'Distribuição de Lucro',
