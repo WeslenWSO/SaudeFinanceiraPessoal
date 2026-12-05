@@ -230,8 +230,23 @@
 .fluxo-view-sintetico tr.fluxo-linha-item { display: none; }
 .fluxo-view-sintetico .fluxo-grupo-toggle { visibility: hidden; pointer-events: none; }
 tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
-.fluxo-ocultar-receitas tr.bloco-receita { display: none; }
-#fluxoSomenteDespesas.active { font-weight: 600; }
+.fluxo-ocultar-receitas tr.bloco-receita,
+.fluxo-ocultar-receitas tr.bloco-resultado { display: none; }
+.fluxo-toolbar .btn-primary,
+.fluxo-toolbar .btn.active {
+  background-color: #dc3545 !important;
+  border-color: #dc3545 !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+.fluxo-toolbar .btn-primary:hover,
+.fluxo-toolbar .btn-primary:focus,
+.fluxo-toolbar .btn.active:hover,
+.fluxo-toolbar .btn.active:focus {
+  background-color: #bb2d3b !important;
+  border-color: #b02a37 !important;
+  color: #fff !important;
+}
 </style>
 
 {% if modo == 'completo' %}
@@ -384,9 +399,14 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
     }
     var banner = document.getElementById('fluxoCmpReceitaBanner');
     if (banner) banner.classList.toggle('d-none', on);
-    if (window._fluxoChartPlanilha && window._fluxoChartPlanilha.data.datasets[0]) {
-      window._fluxoChartPlanilha.setDatasetVisibility(0, !on);
-      window._fluxoChartPlanilha.update();
+    if (window._fluxoChartPlanilha && window._fluxoChartPlanilha.data.datasets.length) {
+      var chart = window._fluxoChartPlanilha;
+      chart.data.datasets.forEach(function (ds, i) {
+        var rotulo = (ds.label || '');
+        var some = on && (i === 0 || rotulo.indexOf('Resultado') === 0);
+        chart.setDatasetVisibility(i, !some);
+      });
+      chart.update();
     }
     try { localStorage.setItem(LS_SO_DESP, on ? '1' : '0'); } catch (e) {}
   }
