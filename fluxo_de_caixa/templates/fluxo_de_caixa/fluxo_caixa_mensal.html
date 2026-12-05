@@ -132,6 +132,7 @@
                             <tbody>
                                 {% for linha in linhas %}
                                 <tr class="nivel-{{ linha.nivel }} bloco-{{ linha.bloco }}{% if linha.grupo_key and linha.nivel == 'item' %} fluxo-linha-item{% endif %}{% if linha.grupo_key and linha.nivel == 'grupo' %} fluxo-linha-grupo{% endif %}"
+                                    data-rotulo="{{ linha.categoria }}"
                                     {% if linha.categoria_id %}data-categoria-id="{{ linha.categoria_id }}"{% endif %}
                                     {% if linha.grupo_key %}data-grupo-key="{{ linha.grupo_key }}"{% endif %}
                                     {% if linha.grupo_key and linha.nivel == 'grupo' %}data-grupo-aberto="1"{% endif %}>
@@ -155,7 +156,7 @@
                                     {% for val in linha.valores %}
                                     {% with mes_idx=forloop.counter %}
                                     {% with ref=linha.valores_ref|fluxo_item:mes_idx dif=linha.valores_dif|fluxo_item:mes_idx %}
-                                    <td class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
+                                    <td data-valor="{{ val|default:0 }}" class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
                                         <div>
                                         {% if val and linha.categoria_id and linha.nivel == 'item' %}
                                         <a href="{% url_lancamentos_fluxo ano mes_idx linha.categoria_id linha.bloco %}"
@@ -230,8 +231,7 @@
 .fluxo-view-sintetico tr.fluxo-linha-item { display: none; }
 .fluxo-view-sintetico .fluxo-grupo-toggle { visibility: hidden; pointer-events: none; }
 tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
-.fluxo-ocultar-receitas tr.bloco-receita,
-.fluxo-ocultar-receitas tr.bloco-resultado { display: none; }
+.fluxo-ocultar-receitas tr.bloco-receita { display: none; }
 .fluxo-toolbar .btn-primary,
 .fluxo-toolbar .btn.active {
   background-color: #dc3545 !important;
@@ -380,8 +380,42 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
   var LS_FECHADOS = 'fluxo-planilha-grupos-fechados-' + ano;
   var LS_SO_DESP = 'fluxo-planilha-so-despesas-' + ano;
 
+  function fmtMoeda(n) {
+    if (Math.abs(n) < 0.005) return '—';
+    var abs = Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? '-R$ ' : 'R$ ') + abs;
+  }
+
+  function serieReceita() {
+    var row = table.querySelector('tr.bloco-receita.nivel-subtotal');
+    if (!row) return [];
+    return Array.prototype.map.call(row.querySelectorAll('td[data-valor]'), function (td) {
+      return parseFloat(td.dataset.valor) || 0;
+    });
+  }
+
+  function ajustarResultadosSemReceita(on) {
+    var rec = serieReceita();
+    table.querySelectorAll('tr.bloco-resultado').forEach(function (row) {
+      var rotulo = row.querySelector('.col-categoria strong');
+      if (rotulo) {
+        var base = row.dataset.rotulo || rotulo.textContent;
+        rotulo.textContent = on ? base.replace('Receita − ', '') : base;
+      }
+      row.querySelectorAll('td[data-valor]').forEach(function (td, i) {
+        var orig = parseFloat(td.dataset.valor) || 0;
+        var shown = on ? orig - (rec[i] || 0) : orig;
+        var alvo = td.querySelector('div');
+        if (alvo) alvo.textContent = fmtMoeda(shown);
+        td.classList.toggle('text-despesa', shown < -0.005);
+        td.classList.toggle('text-resultado', shown >= -0.005 && Math.abs(shown) >= 0.005);
+      });
+    });
+  }
+
   function aplicarSomenteDespesas(on) {
     table.classList.toggle('fluxo-ocultar-receitas', on);
+    ajustarResultadosSemReceita(on);
     var btn = document.getElementById('fluxoSomenteDespesas');
     if (btn) {
       btn.classList.toggle('active', on);
@@ -401,10 +435,15 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
     if (banner) banner.classList.toggle('d-none', on);
     if (window._fluxoChartPlanilha && window._fluxoChartPlanilha.data.datasets.length) {
       var chart = window._fluxoChartPlanilha;
-      chart.data.datasets.forEach(function (ds, i) {
-        var rotulo = (ds.label || '');
-        var some = on && (i === 0 || rotulo.indexOf('Resultado') === 0);
-        chart.setDatasetVisibility(i, !some);
+      var rec = chart.data.datasets[0].data;
+      chart.setDatasetVisibility(0, !on);
+      chart.data.datasets.forEach(function (ds) {
+        if ((ds.label || '').indexOf('Resultado') !== 0) return;
+        if (!ds._orig) ds._orig = ds.data.slice();
+        ds.data = on
+          ? ds._orig.map(function (v, i) { return (Number(v) || 0) - (Number(rec[i]) || 0); })
+          : ds._orig.slice();
+        chart.setDatasetVisibility(chart.data.datasets.indexOf(ds), true);
       });
       chart.update();
     }
