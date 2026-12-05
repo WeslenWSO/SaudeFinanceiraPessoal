@@ -108,12 +108,32 @@ def _intervalo_mes(ano: int, mes: int) -> tuple[date, date]:
     return date(ano, mes, 1), date(ano, mes, ultimo)
 
 
-def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: int, bloco: str) -> dict:
+def _label_categoria(categoria) -> str:
+    if not categoria:
+        return '—'
+    return f'{categoria.classificacao} {categoria.nome}'.strip()
+
+
+def listar_lancamentos_celula_fluxo(
+    empresa,
+    ano: int,
+    mes: int,
+    categoria_id: int,
+    bloco: str,
+    *,
+    periodo_inicio: date | None = None,
+    periodo_fim: date | None = None,
+) -> dict:
     """
     Retorna linhas detalhadas + total (mesma regra do montar_fluxo_mensal).
     bloco: receita | estorno | despesa | investimento | lucro | emprestimo
     """
-    di, df = _intervalo_mes(ano, mes)
+    if periodo_inicio and periodo_fim:
+        di, df = periodo_inicio, periodo_fim
+        if di > df:
+            di, df = df, di
+    else:
+        di, df = _intervalo_mes(ano, mes)
     linhas: list[dict] = []
 
     if bloco in ('receita', 'estorno'):
@@ -137,6 +157,7 @@ def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: i
                 'url': reverse('contasareceber:editar', args=[car.id]),
                 'ref': car.doc or '',
                 'item_key': f'car:{car.id}',
+                'categoria_label': _label_categoria(car.categoria),
             })
 
         cars = (
@@ -162,6 +183,7 @@ def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: i
                 'url': reverse('contasareceber:editar', args=[car.id]),
                 'ref': car.doc or '',
                 'item_key': f'car:{car.id}',
+                'categoria_label': _label_categoria(car.categoria),
             })
     else:
         tipo = BLOCO_TIPO_CAP.get(bloco, 'D')
@@ -191,6 +213,7 @@ def listar_lancamentos_celula_fluxo(empresa, ano: int, mes: int, categoria_id: i
                 'url': reverse('contasapagar:editar', args=[cap.id]),
                 'ref': cap.numdoc or '',
                 'item_key': f'cap:{cap.id}',
+                'categoria_label': _label_categoria(cap.categoria),
             })
 
     total = sum((row['valor'] for row in linhas), Decimal('0'))

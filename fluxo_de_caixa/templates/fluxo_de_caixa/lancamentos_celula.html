@@ -7,13 +7,58 @@
     <div>
       <h1 class="h4 mb-1">Lançamentos — {{ categoria_label }}</h1>
       <p class="text-muted mb-0 small">
-        {{ empresa.razao }} · {{ mes_nome }}/{{ ano }}
+        {{ empresa.razao }} · {{ periodo_display }}
         · regime de caixa ({{ legenda_regime }})
       </p>
     </div>
     <a href="{% url 'fluxo_de_caixa:fluxo_caixa_mensal' %}?ano={{ ano }}" class="btn btn-outline-secondary btn-sm">
       <i class="fas fa-arrow-left"></i> Voltar ao fluxo
     </a>
+  </div>
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-body py-3">
+      <form method="get" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}" class="row g-2 align-items-end">
+        <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+        <input type="hidden" name="bloco" value="{{ bloco }}">
+        <div class="col-6 col-md-2">
+          <label for="filtro-mes" class="form-label small mb-0">Mês</label>
+          <select class="form-select form-select-sm" id="filtro-mes" name="mes">
+            {% for nome_mes in meses_nome %}
+            <option value="{{ forloop.counter }}" {% if mes == forloop.counter %}selected{% endif %}>{{ nome_mes }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label for="filtro-ano" class="form-label small mb-0">Ano</label>
+          <select class="form-select form-select-sm" id="filtro-ano" name="ano">
+            {% for a in anos_disponiveis %}
+            <option value="{{ a }}" {% if ano == a %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label for="filtro-data-inicio" class="form-label small mb-0">Data início</label>
+          <input type="date" class="form-control form-control-sm" id="filtro-data-inicio" name="data_inicio"
+                 value="{% if periodo_personalizado %}{{ filtro_data_inicio }}{% endif %}">
+        </div>
+        <div class="col-6 col-md-2">
+          <label for="filtro-data-fim" class="form-label small mb-0">Data fim</label>
+          <input type="date" class="form-control form-control-sm" id="filtro-data-fim" name="data_fim"
+                 value="{% if periodo_personalizado %}{{ filtro_data_fim }}{% endif %}">
+        </div>
+        <div class="col-12 col-md-4 d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter"></i> Filtrar</button>
+          <a class="btn btn-outline-secondary btn-sm"
+             href="{% url 'fluxo_de_caixa:lancamentos_celula' %}?ano={{ ano }}&amp;mes={{ mes }}&amp;categoria_id={{ categoria.id }}&amp;bloco={{ bloco }}">
+            Mês cheio
+          </a>
+          <span class="small text-muted align-self-center">
+            Use mês/ano ou informe as duas datas para um intervalo.
+          </span>
+        </div>
+      </form>
+    </div>
   </div>
 
   <div class="card shadow-sm mb-3">
@@ -47,6 +92,7 @@
           <th>Data</th>
           <th>Origem</th>
           <th>Descrição</th>
+          <th>Categoria</th>
           <th>Doc.</th>
           <th class="text-end">Valor</th>
           <th></th>
@@ -64,6 +110,7 @@
           <td class="text-nowrap">{{ lin.data|date:"d/m/Y" }}</td>
           <td><span class="badge bg-secondary">{{ lin.origem }}</span></td>
           <td>{{ lin.descricao }}</td>
+          <td class="small">{{ lin.categoria_label|default:"—" }}</td>
           <td class="small text-muted">{{ lin.ref|default:"—" }}</td>
           <td class="text-end fw-semibold">R$ {{ lin.valor|moeda_br }}</td>
           <td class="text-end">
@@ -72,7 +119,7 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="7" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
+          <td colspan="{% if resultado.linhas %}8{% else %}7{% endif %}" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -80,7 +127,7 @@
       <tfoot class="table-secondary fw-bold">
         <tr>
           <td></td>
-          <td colspan="3">Total</td>
+          <td colspan="4">Total</td>
           <td></td>
           <td class="text-end">R$ {{ resultado.total|moeda_br }}</td>
           <td></td>
@@ -107,6 +154,10 @@
         <input type="hidden" name="mes" value="{{ mes }}">
         <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
         <input type="hidden" name="bloco" value="{{ bloco }}">
+        {% if periodo_personalizado %}
+        <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
+        <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
+        {% endif %}
         <div class="modal-body">
           <div id="selecionadosInfoFluxo"></div>
           <div class="mb-3">

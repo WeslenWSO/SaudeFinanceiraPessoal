@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -74,14 +74,46 @@ def fluxo_caixa_mensal(request):
     return render(request, 'fluxo_de_caixa/fluxo_caixa_mensal.html', context)
 
 
-def _url_lancamentos_celula(ano: int, mes: int, categoria_id: int, bloco: str) -> str:
-    q = urlencode({
+def _parse_iso_date(raw: str) -> date | None:
+    text = (raw or '').strip()[:10]
+    if not text:
+        return None
+    try:
+        return datetime.strptime(text, '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def _url_lancamentos_celula(
+    ano: int,
+    mes: int,
+    categoria_id: int,
+    bloco: str,
+    *,
+    periodo_inicio: date | None = None,
+    periodo_fim: date | None = None,
+) -> str:
+    q = {
         'ano': ano,
         'mes': mes,
         'categoria_id': categoria_id,
         'bloco': bloco,
-    })
-    return reverse('fluxo_de_caixa:lancamentos_celula') + '?' + q
+    }
+    if periodo_inicio and periodo_fim:
+        q['data_inicio'] = periodo_inicio.isoformat()
+        q['data_fim'] = periodo_fim.isoformat()
+    return reverse('fluxo_de_caixa:lancamentos_celula') + '?' + urlencode(q)
+
+
+def _periodo_lancamentos_celula(params) -> tuple[date | None, date | None, bool]:
+    """Retorna (início, fim, período personalizado por datas)."""
+    di = _parse_iso_date(params.get('data_inicio', ''))
+    df = _parse_iso_date(params.get('data_fim', ''))
+    if di and df:
+        if di > df:
+            di, df = df, di
+        return di, df, True
+    return None, None, False
 
 
 @login_required
@@ -121,7 +153,12 @@ def lancamentos_celula(request):
     elif categoria.tipo != BLOCO_TIPO_CAP.get(bloco):
         raise Http404('Categoria não pertence a este bloco')
 
-    voltar_url = _url_lancamentos_celula(ano, mes, categoria_id, bloco)
+    periodo_inicio, periodo_fim, periodo_personalizado = _periodo_lancamentos_celula(params)
+    voltar_url = _url_lancamentos_celula(
+        ano, mes, categoria_id, bloco,
+        periodo_inicio=periodo_inicio,
+        periodo_fim=periodo_fim,
+    )
 
     if request.method == 'POST':
         try:
@@ -146,9 +183,17 @@ def lancamentos_celula(request):
             )
         return redirect(voltar_url)
 
-    resultado = listar_lancamentos_celula_fluxo(empresa, ano, mes, categoria_id, bloco)
+    resultado = listar_lancamentos_celula_fluxo(
+        empresa, ano, mes, categoria_id, bloco,
+        periodo_inicio=periodo_inicio,
+        periodo_fim=periodo_fim,
+    )
     di, df = resultado['data_inicio'], resultado['data_fim']
     categoria_label = f'{categoria.classificacao} {categoria.nome}'.strip()
+    if periodo_personalizado:
+        periodo_display = f'{di.strftime("%d/%m/%Y")} — {df.strftime("%d/%m/%Y")}'
+    else:
+        periodo_display = f'{MESES_NOME[mes - 1]}/{ano}'
 
     if bloco in ('receita', 'estorno'):
         legenda = 'recebido no mês'
@@ -182,6 +227,12 @@ def lancamentos_celula(request):
             'ano': ano,
             'mes': mes,
             'mes_nome': MESES_NOME[mes - 1],
+            'meses_nome': MESES_NOME,
+            'anos_disponiveis': range(2020, datetime.now().year + 2),
+            'periodo_display': periodo_display,
+            'periodo_personalizado': periodo_personalizado,
+            'filtro_data_inicio': di.isoformat(),
+            'filtro_data_fim': df.isoformat(),
             'bloco': bloco,
             'categoria': categoria,
             'categoria_label': categoria_label,
