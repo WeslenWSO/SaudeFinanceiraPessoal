@@ -144,18 +144,27 @@ def _janelas_vencimento_busca_receitas_pagamento(
     data_ate: date,
 ) -> list[tuple[date, date]]:
     """
-    Duas janelas (máx. 365 dias cada) para não perder recebimentos no mês:
-    vencimento futuro (recebido antes do venc.) e vencimento antigo (quitação atrasada).
+    Janelas de vencimento (máx. 365 dias cada) para não perder recebimentos no mês:
+    vencimento futuro, vencimento recente e vencimento bem antigo (quitação atrasada).
     """
     if data_ate < data_de:
         data_de, data_ate = data_ate, data_de
-    return [
+    janelas = [
         _janela_vencimento_busca_com_pagamento(data_de, data_ate),
         (
             data_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1),
             data_ate,
         ),
     ]
+    v2_de = janelas[1][0]
+    extra_ate = v2_de - timedelta(days=1)
+    if extra_ate >= date(1990, 1, 1):
+        extra_de = extra_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
+        if extra_de < date(1990, 1, 1):
+            extra_de = date(1990, 1, 1)
+        if extra_de <= extra_ate:
+            janelas.append((extra_de, extra_ate))
+    return janelas
 
 
 def buscar_receitas_recebidas_periodo(
@@ -1439,6 +1448,67 @@ def importar_receitas(
             itens = client.buscar_receitas(**params)
     except ContaAzulAPIError as exc:
         return {**stats, 'erro': str(exc)}
+
+    return _importar_receitas_itens(
+        empresa,
+        client,
+        itens,
+        data_de=data_de,
+        data_ate=data_ate,
+        dry_run=dry_run,
+        somente_recebidos=somente_recebidos,
+    )
+
+
+def importar_parcelas_receita_por_ids(
+    empresa,
+    client: ContaAzulClient,
+    parcela_ids,
+    *,
+    data_de: date,
+    data_ate: date,
+    dry_run: bool = False,
+) -> dict:
+    """Importa parcelas pelo GET /parcelas/{id} (quando a busca por janela não as traz)."""
+    cache_parcelas: dict[str, dict] = {}
+    itens: list[dict] = []
+    for raw_pid in parcela_ids:
+        pid = str(raw_pid or '').strip()
+        if not pid:
+            continue
+        item = _enriquecer_item_receita(client, {'id': pid}, cache_parcelas)
+        if item:
+            itens.append(_aplicar_campos_da_descricao(item))
+    _renovar_conexao_db()
+    return _importar_receitas_itens(
+        empresa,
+        client,
+        itens,
+        data_de=data_de,
+        data_ate=data_ate,
+        dry_run=dry_run,
+        somente_recebidos=True,
+    )
+
+
+def _importar_receitas_itens(
+    empresa,
+    client: ContaAzulClient,
+    itens: list[dict],
+    *,
+    data_de: date,
+    data_ate: date,
+    dry_run: bool = False,
+    somente_recebidos: bool = False,
+) -> dict:
+    stats = {
+        'criados': 0,
+        'atualizados': 0,
+        'erros': 0,
+        'ignorados_nao_recebidos': 0,
+        'ignorados_sem_data_recebimento': 0,
+        'baixas_criadas': 0,
+    }
 
     _renovar_conexao_db()
 
