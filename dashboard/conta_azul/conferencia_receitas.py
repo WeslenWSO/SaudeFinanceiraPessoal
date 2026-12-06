@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
@@ -38,6 +39,33 @@ def _valor_linha_fluxo_receita(linhas, mes: int) -> Decimal:
     return Decimal('0')
 
 
+def _categoria_nome_item_ca(empresa, item: dict, cache_cat: dict) -> str:
+    ca_id = ''
+    cats = item.get('categorias') or []
+    if cats and isinstance(cats[0], dict):
+        ca_id = str(cats[0].get('id') or '').strip().lower()
+    if not ca_id:
+        ca_id = str(item.get('id_categoria') or item.get('categoria_id') or '').strip().lower()
+    cat = cache_cat.get(ca_id) if ca_id else None
+    if cat:
+        return (cat.nome or '').strip().upper()
+    if cats and isinstance(cats[0], dict):
+        nome = str(cats[0].get('nome') or cats[0].get('descricao') or '').strip()
+        if nome:
+            return nome.upper()
+    return 'SEM CATEGORIA'
+
+
+def _categorias_grupo_prefixo(empresa, prefixo: str) -> list[Categoria]:
+    p = (prefixo or '').strip()
+    return [
+        c
+        for c in Categoria.objects.filter(empresa=empresa, tipo='R')
+        if _prefixo_grupo(c.grupo or c.nome) == p
+        or (c.grupo or '').upper().startswith(p.upper())
+    ]
+
+
 def _titulos_ca_recebidos(
     empresa,
     client: ContaAzulClient,
@@ -57,9 +85,11 @@ def _titulos_ca_recebidos(
         if v <= 0:
             continue
         grupo = _grupo_do_item_ca(empresa, item, cache_cat)
+        cat_nome = _categoria_nome_item_ca(empresa, item, cache_cat)
         mapa[pid] = {
             'valor': v,
             'grupo': grupo,
+            'categoria_nome': cat_nome,
             'desc': (item.get('descricao') or '')[:80],
         }
     return mapa
@@ -95,6 +125,7 @@ def _titulos_sf_fluxo_recebidos(empresa, data_de: date, data_ate: date) -> dict[
                 'grupo': grupo,
                 'desc': (car.cliente or '')[:80],
                 'categoria_tipo': getattr(cat, 'tipo', '') if cat else '',
+                'categoria_nome': (cat.nome or '').strip().upper() if cat else 'SEM CATEGORIA',
             }
 
     for car in (
@@ -121,8 +152,123 @@ def _titulos_sf_fluxo_recebidos(empresa, data_de: date, data_ate: date) -> dict[
             'grupo': grupo,
             'desc': (car.cliente or '')[:80],
             'categoria_tipo': getattr(cat, 'tipo', '') if cat else '',
+            'categoria_nome': (cat.nome or '').strip().upper() if cat else 'SEM CATEGORIA',
         }
     return mapa
+
+
+@dataclass
+class LinhaCategoriaConvenio:
+    chave: str
+    rotulo: str
+    total_ca: Decimal = Decimal('0')
+    total_sf: Decimal = Decimal('0')
+    total_fluxo: Decimal = Decimal('0')
+    titulos_so_ca: list[TituloDiff] = field(default_factory=list)
+    titulos_so_sf: list[TituloDiff] = field(default_factory=list)
+    valor_dif: list[TituloDiff] = field(default_factory=list)
+
+    @property
+    def diferenca_ca_sf(self) -> Decimal:
+        return self.total_ca - self.total_sf
+
+    @property
+    def diferenca_ca_fluxo(self) -> Decimal:
+        return self.total_ca - self.total_fluxo
+
+
+def conferir_convenios_grupo_mes(
+    empresa,
+    *,
+    data_de: date,
+    data_ate: date,
+    grupo_prefixo: str = '3.01',
+    client: ContaAzulClient | None = None,
+) -> dict:
+    """
+    Compara cada categoria folha do grupo (ex.: 3.01 convênios):
+    API CA × parcelas SF (fluxo) × totais da planilha por categoria.
+    """
+    client = client or ContaAzulClient.para_empresa(empresa)
+    mes, ano = data_de.month, data_de.year
+    ca = _titulos_ca_recebidos(empresa, client, data_de, data_ate)
+    sf = _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate)
+
+    prefixo = grupo_prefixo.strip()
+    px_up = prefixo.upper()
+
+    def no_grupo(grupo_nome: str) -> bool:
+        g = (grupo_nome or '').upper()
+        return g.startswith(px_up) or _prefixo_grupo(grupo_nome) == prefixo
+
+    cats_grupo = _categorias_grupo_prefixo(empresa, prefixo)
+    mapa_fluxo = _mapa_receitas_por_categoria_mes(empresa, ano)
+    chave_por_cat_id = {c.id: (c.nome or '').strip().upper() for c in cats_grupo}
+
+    por_cat: dict[str, LinhaCategoriaConvenio] = {}
+
+    def linha_cat(nome: str) -> LinhaCategoriaConvenio:
+        chave = (nome or 'SEM CATEGORIA').strip().upper()
+        if chave not in por_cat:
+            por_cat[chave] = LinhaCategoriaConvenio(chave=chave, rotulo=chave.title())
+        return por_cat[chave]
+
+    for c in cats_grupo:
+        lg = linha_cat(c.nome or '')
+        lg.total_fluxo = mapa_fluxo.get((c.id, mes), Decimal('0'))
+
+    for pid, info in ca.items():
+        if not no_grupo(info['grupo']):
+            cn = info.get('categoria_nome') or ''
+            if cn not in chave_por_cat_id.values():
+                continue
+        lg = linha_cat(info.get('categoria_nome') or info['grupo'])
+        lg.total_ca += info['valor']
+        if pid not in sf:
+            lg.titulos_so_ca.append(
+                TituloDiff(pid, info['valor'], Decimal('0'), info['desc'], info['grupo']),
+            )
+
+    for pid, info in sf.items():
+        if info.get('categoria_tipo') != 'R':
+            continue
+        if not no_grupo(info['grupo']) and info.get('categoria_nome') not in chave_por_cat_id.values():
+            continue
+        lg = linha_cat(info.get('categoria_nome') or info['grupo'])
+        lg.total_sf += info['valor']
+        if pid not in ca:
+            lg.titulos_so_sf.append(
+                TituloDiff(pid, Decimal('0'), info['valor'], info['desc'], info['grupo']),
+            )
+
+    for pid in set(ca.keys()) & set(sf.keys()):
+        ic, isf = ca[pid], sf[pid]
+        if not no_grupo(ic['grupo']) and isf.get('categoria_nome') not in chave_por_cat_id.values():
+            continue
+        vc, vs = ic['valor'], isf['valor']
+        if abs(vc - vs) > Decimal('0.01'):
+            lg = linha_cat(isf.get('categoria_nome') or ic.get('categoria_nome') or ic['grupo'])
+            lg.valor_dif.append(
+                TituloDiff(pid, vc, vs, ic['desc'], ic['grupo']),
+            )
+
+    linhas = sorted(por_cat.values(), key=lambda x: x.chave)
+    total_ca = sum(l.total_ca for l in linhas)
+    total_sf = sum(l.total_sf for l in linhas)
+    total_fluxo = sum(l.total_fluxo for l in linhas)
+    com_dif = [l for l in linhas if abs(l.diferenca_ca_fluxo) > Decimal('0.01')]
+
+    return {
+        'grupo_prefixo': prefixo,
+        'linhas': linhas,
+        'total_ca': total_ca,
+        'total_sf': total_sf,
+        'total_fluxo': total_fluxo,
+        'diferenca_ca_fluxo': total_ca - total_fluxo,
+        'com_diferenca': sorted(com_dif, key=lambda x: abs(x.diferenca_ca_fluxo), reverse=True),
+        'data_de': data_de,
+        'data_ate': data_ate,
+    }
 
 
 def _total_fluxo_tipo_r_mes(empresa, ano: int, mes: int) -> Decimal:
