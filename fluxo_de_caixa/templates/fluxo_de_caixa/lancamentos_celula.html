@@ -78,6 +78,22 @@
     </button>
     {% if bloco != 'receita' and bloco != 'estorno' %}
     <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
+          id="form-remover-despesa-fluxo" onsubmit="return confirm('Remover os títulos selecionados da DESPESA? Use quando viraram transferência no Conta Azul.');">
+      {% csrf_token %}
+      <input type="hidden" name="acao" value="remover_despesa">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <input type="hidden" name="mes" value="{{ mes }}">
+      <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+      <input type="hidden" name="bloco" value="{{ bloco }}">
+      {% if periodo_personalizado %}
+      <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
+      <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
+      {% endif %}
+      <button type="submit" class="btn btn-outline-warning btn-sm">
+        <i class="fas fa-exchange-alt"></i> Tirar da despesa (transferência CA)
+      </button>
+    </form>
+    <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
           id="form-cancelar-ca-fluxo" onsubmit="return confirm('Cancelar no SF os títulos selecionados? Itens ainda existentes no Conta Azul não serão alterados.');">
       {% csrf_token %}
       <input type="hidden" name="acao" value="cancelar_ca">
@@ -331,25 +347,27 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   });
 
-  const formCancelarCa = document.getElementById('form-cancelar-ca-fluxo');
-  if (formCancelarCa) {
-    formCancelarCa.addEventListener('submit', function(e) {
+  function anexarSelecionadosAoForm(formEl) {
+    if (!formEl) return;
+    formEl.addEventListener('submit', function(e) {
       const checked = document.querySelectorAll('.lancamento-checkbox-fluxo:checked');
       if (!checked.length) {
         e.preventDefault();
         alert('Selecione pelo menos um lançamento.');
         return;
       }
-      formCancelarCa.querySelectorAll('input[name="selecionados"]').forEach(el => el.remove());
+      formEl.querySelectorAll('input[name="selecionados"]').forEach(el => el.remove());
       checked.forEach(cb => {
         const input = document.createElement('input');
         input.type = 'hidden';
         input.name = 'selecionados';
         input.value = cb.value;
-        formCancelarCa.appendChild(input);
+        formEl.appendChild(input);
       });
     });
   }
+  anexarSelecionadosAoForm(document.getElementById('form-cancelar-ca-fluxo'));
+  anexarSelecionadosAoForm(document.getElementById('form-remover-despesa-fluxo'));
 });
 </script>
 {% endif %}

@@ -12,7 +12,10 @@ from django.urls import reverse
 from contasapagar.models import ContasaPagar
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
 from fluxo_de_caixa.services.montar_fluxo_mensal import _cap_empresa_q
-from dashboard.conta_azul.sync import cancelar_cap_se_ausente_conta_azul
+from dashboard.conta_azul.sync import (
+    cancelar_cap_se_ausente_conta_azul,
+    remover_cap_da_despesa_transferencia,
+)
 
 BLOCO_TIPO_CAP = {
     'receita': 'R',
@@ -140,6 +143,41 @@ def cancelar_caps_selecionadas_fluxo(
         msgs.append(msg)
         if sucesso:
             ok += 1
+    return ok, msgs
+
+
+def remover_caps_da_despesa_fluxo(
+    empresa,
+    bloco: str,
+    selecionados: list[str],
+) -> tuple[int, list[str]]:
+    """Remove CAPs do bloco de despesas (virou transferência ou não é mais despesa no CA)."""
+    if bloco in ('receita', 'estorno'):
+        return 0, ['Esta ação vale só para contas a pagar (CAP).']
+
+    cap_ids: list[int] = []
+    for key in selecionados:
+        if ':' not in key:
+            continue
+        kind, raw_id = key.split(':', 1)
+        if kind != 'cap':
+            continue
+        try:
+            cap_ids.append(int(raw_id))
+        except ValueError:
+            continue
+
+    if not cap_ids:
+        return 0, ['Nenhuma conta a pagar (CAP) selecionada.']
+
+    caps = ContasaPagar.objects.filter(id__in=cap_ids).filter(_cap_empresa_q(empresa))
+    msgs: list[str] = []
+    ok = 0
+    for cap in caps:
+        remover_cap_da_despesa_transferencia(cap)
+        cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
+        ok += 1
+        msgs.append(f'CAP #{cap.pk} removida da despesa (transferência / não despesa no CA).')
     return ok, msgs
 
 

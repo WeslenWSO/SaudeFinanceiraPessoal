@@ -1340,6 +1340,7 @@ def importar_receitas(
 
 
 _MARCA_CAP_AUSENTE_CA = '[Cancelado: ausente no Conta Azul]'
+_MARCA_REMOVIDO_TRANSFERENCIA_CA = '[Removido da despesa: transferência no Conta Azul]'
 
 
 def _erro_parcela_nao_encontrada_ca(exc: ContaAzulAPIError) -> bool:
@@ -1355,6 +1356,63 @@ def _cancelar_cap_ausente_conta_azul(cap: ContasaPagar) -> None:
     obs = (cap.obs or '').strip()
     if _MARCA_CAP_AUSENTE_CA not in obs:
         cap.obs = f'{obs} {_MARCA_CAP_AUSENTE_CA}'.strip()[:250]
+
+
+def _remover_cap_da_despesa_local(cap: ContasaPagar, *, marca: str) -> None:
+    cap.status = 'cancelado'
+    cap.dtPag = None
+    cap.valorPago = Decimal('0')
+    obs = (cap.obs or '').strip()
+    if marca not in obs:
+        cap.obs = f'{obs} {marca}'.strip()[:250]
+
+
+def remover_cap_da_despesa_transferencia(cap: ContasaPagar) -> None:
+    """Título deixou de ser despesa no CA (ex.: virou transferência) — some do fluxo de despesas."""
+    _remover_cap_da_despesa_local(cap, marca=_MARCA_REMOVIDO_TRANSFERENCIA_CA)
+
+
+def _transferencia_ca_corresponde_cap(
+    client: ContaAzulClient,
+    cap: ContasaPagar,
+    data_de: date,
+    data_ate: date,
+) -> bool:
+    """Heurística: mesma data e valor absoluto de uma transferência no período."""
+    if not cap.dtPag:
+        return False
+    try:
+        itens = client.buscar_transferencias(
+            pagina=1,
+            tamanho_pagina=100,
+            data_de=data_de.isoformat(),
+            data_ate=data_ate.isoformat(),
+        )
+    except ContaAzulAPIError:
+        return False
+    alvo = cap.valorPago or cap.valorDoc or Decimal('0')
+    if alvo <= 0:
+        return False
+    desc_cap = (cap.descricao or '').upper()
+    for item in itens:
+        valor = abs(_parse_decimal(item.get('valor')))
+        if valor != alvo:
+            continue
+        origem = item.get('origem') if isinstance(item.get('origem'), dict) else {}
+        dia = _parse_data(
+            item.get('data') or origem.get('data') or item.get('data_transferencia'),
+        )
+        if dia != cap.dtPag:
+            continue
+        desc_tr = str(item.get('descricao') or '').upper()
+        if not desc_cap or not desc_tr:
+            return True
+        if desc_cap in desc_tr or desc_tr in desc_cap:
+            return True
+        for pedaco in desc_cap.split():
+            if len(pedaco) >= 5 and pedaco in desc_tr:
+                return True
+    return False
 
 
 def _parcela_existe_no_ca(client: ContaAzulClient, parcela_id: str) -> tuple[bool, str | None]:
@@ -1429,13 +1487,17 @@ def atualizar_cap_conta_azul_por_parcela(
         return out
     if client is None:
         client = ContaAzulClient.para_empresa(empresa)
+    ref = cap.dtPag or cap.dtvenc or timezone.now().date()
     cache: dict[str, dict] = {}
     existe, erro_api = _parcela_existe_no_ca(client, pid)
     if erro_api:
         out['erro'] = erro_api
         return out
     if not existe:
-        _cancelar_cap_ausente_conta_azul(cap)
+        if _transferencia_ca_corresponde_cap(client, cap, ref, ref):
+            remover_cap_da_despesa_transferencia(cap)
+        else:
+            _cancelar_cap_ausente_conta_azul(cap)
         cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
         out['ok'] = True
         out['cancelada'] = True
@@ -1447,7 +1509,6 @@ def atualizar_cap_conta_azul_por_parcela(
         out['ok'] = True
         out['cancelada'] = True
         return out
-    ref = cap.dtPag or cap.dtvenc or timezone.now().date()
     mudou = _aplicar_pagamento_cap_de_item_ca(cap, item, ref)
     cap.save(update_fields=['dtPag', 'valorPago', 'status'])
     out['ok'] = True
@@ -1493,7 +1554,10 @@ def _reconciliar_caps_despesa_stale_periodo(
             stats['erros'] += 1
             continue
         if not existe:
-            _cancelar_cap_ausente_conta_azul(cap)
+            if _transferencia_ca_corresponde_cap(client, cap, data_de, data_ate):
+                remover_cap_da_despesa_transferencia(cap)
+            else:
+                _cancelar_cap_ausente_conta_azul(cap)
             cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
             stats['cancelados_ausentes_ca'] += 1
             continue

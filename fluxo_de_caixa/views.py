@@ -15,6 +15,7 @@ from fluxo_de_caixa.services.lancamentos_celula import (
     BLOCO_TIPO_CAP,
     aplicar_categoria_lancamentos_celula,
     cancelar_caps_selecionadas_fluxo,
+    remover_caps_da_despesa_fluxo,
     listar_lancamentos_celula_fluxo,
     tipo_categoria_para_bloco,
 )
@@ -164,6 +165,17 @@ def lancamentos_celula(request):
     if request.method == 'POST':
         acao = (request.POST.get('acao') or 'categoria').strip()
         selecionados = request.POST.getlist('selecionados')
+
+        if acao == 'remover_despesa':
+            n, msgs = remover_caps_da_despesa_fluxo(empresa, bloco, selecionados)
+            if n:
+                messages.success(
+                    request,
+                    f'{n} título(s) removido(s) da despesa (não entram mais no fluxo).',
+                )
+            else:
+                messages.warning(request, ' '.join(msgs[:5]) if msgs else 'Nada alterado.')
+            return redirect(voltar_url)
 
         if acao == 'cancelar_ca':
             forcar = request.POST.get('forcar_cancelar') == '1'
