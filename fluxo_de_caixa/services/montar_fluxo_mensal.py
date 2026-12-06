@@ -99,40 +99,45 @@ def _mapa_planejado_por_categoria(empresa, ano) -> dict[int, list[Decimal]]:
 
 def _mapa_receitas_por_categoria_mes(empresa, ano) -> dict[tuple[int, int], Decimal]:
     """
-    Regime de caixa: valores recebidos no mês da baixa.
-    Prioriza BaixaContaAReceber; títulos sem baixa local usam data_recebimento do CAR.
+    Regime de caixa: uma contribuição por CAR/mês (baixas idênticas não somam em dobro).
     """
+    from fluxo_de_caixa.services.receita_regime_caixa import contribuicao_receita_car_mes
+
     mapa: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal('0'))
 
-    for row in (
+    ids_baixa = set(
         BaixaContaAReceber.objects.filter(
             empresa=empresa,
             data_recebimento__year=ano,
             conta_a_receber__categoria_id__isnull=False,
-        )
-        .values('conta_a_receber__categoria_id', 'data_recebimento__month')
-        .annotate(total=Sum('valor_recebido'))
-    ):
-        cid = row['conta_a_receber__categoria_id']
-        mes = row['data_recebimento__month']
-        mapa[(cid, mes)] += row['total'] or Decimal('0')
-
-    valor_car = Coalesce(F('valor_recebido'), F('valor_a_receber'))
-    for row in (
+        ).values_list('conta_a_receber_id', flat=True)
+    )
+    ids_car_sem_baixa = set(
         ContaAReceber.objects.filter(
             empresa=empresa,
             categoria_id__isnull=False,
             status__in=['pago', 'cartao'],
-            data_recebimento__isnull=False,
             data_recebimento__year=ano,
         )
         .exclude(status='cancelado')
         .annotate(n_baixas=Count('baixas'))
         .filter(n_baixas=0)
-        .values('categoria_id', 'data_recebimento__month')
-        .annotate(total=Sum(valor_car))
-    ):
-        mapa[(row['categoria_id'], row['data_recebimento__month'])] += row['total'] or Decimal('0')
+        .values_list('pk', flat=True)
+    )
+    car_ids = ids_baixa | ids_car_sem_baixa
+    if not car_ids:
+        return mapa
+
+    cars = (
+        ContaAReceber.objects.filter(pk__in=car_ids, categoria_id__isnull=False)
+        .prefetch_related('baixas')
+    )
+    for car in cars:
+        cid = car.categoria_id
+        for mes in range(1, 13):
+            v = contribuicao_receita_car_mes(car, ano, mes)
+            if v > 0:
+                mapa[(cid, mes)] += v
     return mapa
 
 

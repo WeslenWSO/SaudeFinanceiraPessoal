@@ -162,6 +162,8 @@
           <th>Origem</th>
           <th>Descrição</th>
           <th>Categoria</th>
+          <th>Banco / caixa</th>
+          <th>Forma de pagamento</th>
           <th>Doc.</th>
           <th class="text-end">Valor</th>
           <th></th>
@@ -180,6 +182,8 @@
           <td><span class="badge bg-secondary">{{ lin.origem }}</span></td>
           <td>{{ lin.descricao }}</td>
           <td class="small">{{ lin.categoria_label|default:"—" }}</td>
+          <td class="small">{{ lin.conta_banco_label|default:"—" }}</td>
+          <td class="small">{{ lin.forma_pagamento_label|default:"—" }}</td>
           <td class="small text-muted">{{ lin.ref|default:"—" }}</td>
           <td class="text-end fw-semibold">R$ {{ lin.valor|moeda_br }}</td>
           <td class="text-end text-nowrap">
@@ -208,7 +212,7 @@
         </tr>
         {% empty %}
         <tr>
-          <td colspan="{% if resultado.linhas %}8{% else %}7{% endif %}" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
+          <td colspan="{% if resultado.linhas %}10{% else %}9{% endif %}" class="text-center text-muted py-4">Nenhum lançamento neste período para esta categoria.</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -216,7 +220,7 @@
       <tfoot class="table-secondary fw-bold">
         <tr>
           <td></td>
-          <td colspan="4">Total</td>
+          <td colspan="6">Total</td>
           <td></td>
           <td class="text-end">R$ {{ resultado.total|moeda_br }}</td>
           <td></td>

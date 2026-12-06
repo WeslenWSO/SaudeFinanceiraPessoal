@@ -292,6 +292,23 @@ def _label_categoria(categoria) -> str:
     return f'{categoria.classificacao} {categoria.nome}'.strip()
 
 
+def _label_conta_banco(conta) -> str:
+    if not conta:
+        return '—'
+    return str(conta).strip()[:100]
+
+
+def _label_forma_pagamento_car(car: ContaAReceber) -> str:
+    cob = car.get_cobranca_exibicao()
+    return (cob or '—')[:80]
+
+
+def _label_conta_baixa_ou_car(baixa: BaixaContaAReceber | None, car: ContaAReceber) -> str:
+    if baixa and baixa.conta_banco_id:
+        return _label_conta_banco(baixa.conta_banco)
+    return _label_conta_banco(car.conta_banco)
+
+
 def listar_lancamentos_celula_fluxo(
     empresa,
     ano: int,
@@ -324,7 +341,17 @@ def listar_lancamentos_celula_fluxo(
                 data_recebimento__lte=df,
                 conta_a_receber__categoria_id=categoria_id,
             )
-            .select_related('conta_a_receber', 'conta_a_receber__categoria')
+            .select_related(
+                'conta_banco',
+                'conta_banco__banco',
+                'conta_a_receber',
+                'conta_a_receber__categoria',
+                'conta_a_receber__conta_banco',
+                'conta_a_receber__conta_banco__banco',
+                'conta_a_receber__forma_pagamento',
+                'conta_a_receber__nota',
+                'conta_a_receber__nota__forma_pagamento',
+            )
             .order_by('data_recebimento', 'id')
         )
         if termo_busca:
@@ -343,6 +370,8 @@ def listar_lancamentos_celula_fluxo(
                 'ref': car.doc or '',
                 'item_key': f'car:{car.id}',
                 'categoria_label': _label_categoria(car.categoria),
+                'conta_banco_label': _label_conta_baixa_ou_car(b, car),
+                'forma_pagamento_label': _label_forma_pagamento_car(car),
             })
 
         cars = (
@@ -356,6 +385,14 @@ def listar_lancamentos_celula_fluxo(
             .exclude(status='cancelado')
             .annotate(n_baixas=Count('baixas'))
             .filter(n_baixas=0)
+            .select_related(
+                'conta_banco',
+                'conta_banco__banco',
+                'categoria',
+                'forma_pagamento',
+                'nota',
+                'nota__forma_pagamento',
+            )
             .order_by('data_recebimento', 'id')
         )
         if termo_busca:
@@ -373,6 +410,8 @@ def listar_lancamentos_celula_fluxo(
                 'ref': car.doc or '',
                 'item_key': f'car:{car.id}',
                 'categoria_label': _label_categoria(car.categoria),
+                'conta_banco_label': _label_conta_banco(car.conta_banco),
+                'forma_pagamento_label': _label_forma_pagamento_car(car),
             })
     else:
         tipo = BLOCO_TIPO_CAP.get(bloco, 'D')
@@ -386,7 +425,13 @@ def listar_lancamentos_celula_fluxo(
                 dtPag__lte=df,
                 valorPago__gt=0,
             )
-            .select_related('fornecedor', 'categoria')
+            .select_related(
+                'fornecedor',
+                'categoria',
+                'conta_banco',
+                'conta_banco__banco',
+                'cobranca',
+            )
             .order_by('dtPag', 'id')
         )
         if termo_busca:
@@ -401,6 +446,9 @@ def listar_lancamentos_celula_fluxo(
             if cap.fornecedor_id:
                 forn = (cap.fornecedor.razao or '')[:80]
             desc = (cap.descricao or forn or cap.numdoc or f'CAP #{cap.id}')[:120]
+            forma = '—'
+            if cap.cobranca_id and cap.cobranca:
+                forma = (cap.cobranca.descricao or '—')[:80]
             linhas.append({
                 'origem': 'CAP',
                 'data': cap.dtPag,
@@ -410,6 +458,8 @@ def listar_lancamentos_celula_fluxo(
                 'ref': cap.numdoc or '',
                 'item_key': f'cap:{cap.id}',
                 'categoria_label': _label_categoria(cap.categoria),
+                'conta_banco_label': _label_conta_banco(cap.conta_banco),
+                'forma_pagamento_label': forma,
             })
 
     total = sum((row['valor'] for row in linhas), Decimal('0'))

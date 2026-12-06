@@ -18,22 +18,14 @@ from dashboard.conta_azul.conferencia_receitas import (
 from django.db.models import Sum
 
 from dashboard.conta_azul.sync import importar_receitas
+from fluxo_de_caixa.services.receita_regime_caixa import deduplicar_baixas_receita_periodo
 
 
 def contribuicao_fluxo_car_mes(car: ContaAReceber, data_de: date, data_ate: date) -> Decimal:
     """Valor que o título soma no fluxo do mês (mesma regra da planilha)."""
-    if car.baixas.exists():
-        return (
-            car.baixas.filter(
-                data_recebimento__gte=data_de,
-                data_recebimento__lte=data_ate,
-            ).aggregate(t=Sum('valor_recebido'))['t']
-            or Decimal('0')
-        )
-    if car.status in ('pago', 'cartao') and car.data_recebimento:
-        if data_de <= car.data_recebimento <= data_ate:
-            return car.valor_recebido or car.valor_a_receber or Decimal('0')
-    return Decimal('0')
+    from fluxo_de_caixa.services.receita_regime_caixa import contribuicao_receita_car_periodo
+
+    return contribuicao_receita_car_periodo(car, data_de, data_ate)
 
 
 def equalizar_fluxo_tipo_r_com_ca(
@@ -241,6 +233,9 @@ def aplicar_correcoes_locais_receitas(
     dry_run: bool = False,
 ) -> dict:
     out = {
+        'deduplicar': deduplicar_baixas_receita_periodo(
+            empresa, data_de, data_ate, dry_run=dry_run,
+        ),
         'alinhar': alinhar_baixas_fluxo_car_ca(empresa, data_de, data_ate, dry_run=dry_run),
         'valor_liquido': alinhar_valor_baixa_mesmo_mes_com_car(
             empresa, data_de, data_ate, dry_run=dry_run
