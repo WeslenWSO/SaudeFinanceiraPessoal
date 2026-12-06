@@ -719,17 +719,32 @@ def conta_azul_conferencia_receitas(request, pk):
             try:
                 somente_local = request.POST.get('somente_local') == '1'
                 if somente_local:
-                    loc = aplicar_correcoes_locais_receitas(empresa, data_de, data_ate)
+                    ca_loc = {}
+                    try:
+                        ca_loc = _titulos_ca_recebidos(
+                            empresa,
+                            ContaAzulClient.para_empresa(empresa),
+                            data_de,
+                            data_ate,
+                        )
+                    except ContaAzulAPIError:
+                        pass
+                    loc = aplicar_correcoes_locais_receitas(
+                        empresa, data_de, data_ate, ca_titulos=ca_loc or None
+                    )
                     invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
                     varredura_resultado = {'locais': loc, 'somente_local': True}
                     al = loc.get('alinhar') or {}
                     rc = loc.get('reconciliar') or {}
                     co = loc.get('consolidar') or {}
+                    eq = loc.get('equalizar') or {}
                     messages.success(
                         request,
-                        f'Correções locais: {al.get("ajustados", 0)} baixa(s) alinhada(s), '
+                        f'Correções: {eq.get("ajustados", 0)} equalizado(s) com CA, '
+                        f'{al.get("ajustados", 0)} alinhada(s), '
                         f'{rc.get("ajustados", 0)} reconciliada(s), '
-                        f'{co.get("consolidados", 0)} consolidada(s) (multi-baixa).',
+                        f'{co.get("consolidados", 0)} consolidada(s). '
+                        f'Bloqueados (extrato): {eq.get("bloqueados_extrato", 0)}.',
                     )
                 else:
                     varredura_resultado = varredura_receitas_mes(

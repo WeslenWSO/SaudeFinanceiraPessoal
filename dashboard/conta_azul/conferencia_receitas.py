@@ -100,10 +100,18 @@ def _titulos_ca_recebidos(
             continue
         grupo = _grupo_do_item_ca(empresa, item, cache_cat)
         cat_nome = _categoria_nome_item_ca(empresa, item, cache_cat)
+        cat_obj = None
+        cats = item.get('categorias') or []
+        ca_id = ''
+        if cats and isinstance(cats[0], dict):
+            ca_id = str(cats[0].get('id') or '').strip().lower()
+        if ca_id:
+            cat_obj = cache_cat.get(ca_id)
         mapa[pid] = {
             'valor': v,
             'grupo': grupo,
             'categoria_nome': cat_nome,
+            'categoria_tipo': getattr(cat_obj, 'tipo', '') if cat_obj else '',
             'desc': (item.get('descricao') or '')[:80],
         }
     if usar_cache:
@@ -461,6 +469,10 @@ def conferir_receitas_mes(
 
     linhas = sorted(por_grupo.values(), key=lambda g: g.chave)
     total_ca = sum(x['valor'] for x in ca.values())
+    total_ca_tipo_r = sum(
+        x['valor'] for x in ca.values() if x.get('categoria_tipo') == 'R'
+    )
+    total_ca_fora_tipo_r = total_ca - total_ca_tipo_r
     total_sf = sum(x['valor'] for x in sf.values())
 
     ano, mes = data_de.year, data_de.month
@@ -486,6 +498,8 @@ def conferir_receitas_mes(
     mapa_grupo_ca: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
     mapa_grupo_sf: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
     for info in ca.values():
+        if info.get('categoria_tipo') != 'R':
+            continue
         px = _prefixo_grupo(info['grupo']) or _prefixo_grupo(info.get('categoria_nome', ''))
         if px:
             mapa_grupo_ca[px] += info['valor']
@@ -528,11 +542,13 @@ def conferir_receitas_mes(
         'linhas': linhas,
         'grupos_resumo': grupos_resumo,
         'total_ca': total_ca,
+        'total_ca_tipo_r': total_ca_tipo_r,
+        'total_ca_fora_tipo_r': total_ca_fora_tipo_r,
         'total_sf': total_sf,
-        'diferenca_total': total_ca - total_sf,
+        'diferenca_total': total_ca_tipo_r - total_sf,
         'fluxo_receita_linha': fluxo_receita,
         'fluxo_tipo_r_mapa': fluxo_tipo_r,
-        'dif_ca_fluxo_receita': (total_ca - fluxo_receita) if ca else None,
+        'dif_ca_fluxo_receita': (total_ca_tipo_r - fluxo_receita) if ca else None,
         'sf_tipo_r_apenas': sf_so_tipo_r,
         'sf_fora_tipo_r': sf_sem_categoria_r,
         'cars_baixa_desalinhada': baixa_desalinhada,

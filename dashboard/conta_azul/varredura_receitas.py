@@ -14,7 +14,92 @@ from dashboard.conta_azul.conferencia_receitas import (
     alinhar_baixas_fluxo_car_ca,
     conferir_receitas_mes,
 )
+from django.db.models import Sum
+
 from dashboard.conta_azul.sync import importar_receitas
+
+
+def contribuicao_fluxo_car_mes(car: ContaAReceber, data_de: date, data_ate: date) -> Decimal:
+    """Valor que o título soma no fluxo do mês (mesma regra da planilha)."""
+    if car.baixas.exists():
+        return (
+            car.baixas.filter(
+                data_recebimento__gte=data_de,
+                data_recebimento__lte=data_ate,
+            ).aggregate(t=Sum('valor_recebido'))['t']
+            or Decimal('0')
+        )
+    if car.status in ('pago', 'cartao') and car.data_recebimento:
+        if data_de <= car.data_recebimento <= data_ate:
+            return car.valor_recebido or car.valor_a_receber or Decimal('0')
+    return Decimal('0')
+
+
+def equalizar_fluxo_tipo_r_com_ca(
+    empresa,
+    data_de: date,
+    data_ate: date,
+    ca_titulos: dict[str, dict],
+    *,
+    dry_run: bool = False,
+) -> dict:
+    """
+    Para cada parcela CA categoria R: garante que o fluxo SF no mês = valor CA.
+    Recria baixa única quando não há extrato vinculado.
+    """
+    stats = {
+        'ajustados': 0,
+        'sem_car_local': 0,
+        'bloqueados_extrato': 0,
+        'fora_tipo_r': 0,
+        'detalhes': [],
+    }
+    for pid, info in ca_titulos.items():
+        if info.get('categoria_tipo') != 'R':
+            stats['fora_tipo_r'] += 1
+            continue
+        car = ContaAReceber.objects.filter(
+            empresa=empresa,
+            conta_azul_parcela_id=pid,
+        ).first()
+        if not car:
+            stats['sem_car_local'] += 1
+            continue
+        v_ca = info['valor']
+        atual = contribuicao_fluxo_car_mes(car, data_de, data_ate)
+        if abs(atual - v_ca) <= Decimal('0.01'):
+            continue
+        data_rec = car.data_recebimento
+        if not data_rec or not (data_de <= data_rec <= data_ate):
+            continue
+        baixas = list(car.baixas.prefetch_related('extrato_movimentos').all())
+        if any(b.extrato_movimentos.exists() for b in baixas):
+            stats['bloqueados_extrato'] += 1
+            continue
+        stats['detalhes'].append({
+            'car_id': car.pk,
+            'parcela_id': pid,
+            'de': float(atual),
+            'para': float(v_ca),
+        })
+        if dry_run:
+            stats['ajustados'] += 1
+            continue
+        if baixas:
+            BaixaContaAReceber.objects.filter(conta_a_receber=car).delete()
+        car.valor_recebido = v_ca
+        car.data_recebimento = data_rec
+        car.status = 'pago'
+        car.save(update_fields=['valor_recebido', 'data_recebimento', 'status', 'data_atualizacao'])
+        BaixaContaAReceber.objects.create(
+            conta_a_receber=car,
+            empresa=empresa,
+            data_recebimento=data_rec,
+            valor_recebido=v_ca,
+            tipo_baixa='total',
+        )
+        stats['ajustados'] += 1
+    return stats
 
 
 def invalidar_cache_ca_recebidos(empresa, data_de: date, data_ate: date) -> None:
@@ -138,9 +223,10 @@ def aplicar_correcoes_locais_receitas(
     data_de: date,
     data_ate: date,
     *,
+    ca_titulos: dict[str, dict] | None = None,
     dry_run: bool = False,
 ) -> dict:
-    return {
+    out = {
         'alinhar': alinhar_baixas_fluxo_car_ca(empresa, data_de, data_ate, dry_run=dry_run),
         'reconciliar': reconciliar_baixa_unica_com_car(
             empresa, data_de, data_ate, dry_run=dry_run
@@ -148,7 +234,13 @@ def aplicar_correcoes_locais_receitas(
         'consolidar': consolidar_baixas_sem_movimento_extrato(
             empresa, data_de, data_ate, dry_run=dry_run
         ),
+        'equalizar': {'ajustados': 0},
     }
+    if ca_titulos:
+        out['equalizar'] = equalizar_fluxo_tipo_r_com_ca(
+            empresa, data_de, data_ate, ca_titulos, dry_run=dry_run
+        )
+    return out
 
 
 def varredura_receitas_mes(
@@ -185,8 +277,24 @@ def varredura_receitas_mes(
             return {'erro': import_stats['erro'], 'antes': antes, 'depois': None, 'import': import_stats, 'locais': None}
         invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
 
+    ca_para_equalizar: dict[str, dict] = {}
+    if not dry_run:
+        try:
+            client = ContaAzulClient.para_empresa(empresa)
+            from dashboard.conta_azul.conferencia_receitas import _titulos_ca_recebidos
+
+            ca_para_equalizar = _titulos_ca_recebidos(
+                empresa, client, data_de, data_ate, usar_cache=True
+            )
+        except ContaAzulAPIError:
+            ca_para_equalizar = {}
+
     locais = aplicar_correcoes_locais_receitas(
-        empresa, data_de, data_ate, dry_run=dry_run
+        empresa,
+        data_de,
+        data_ate,
+        ca_titulos=ca_para_equalizar or None,
+        dry_run=dry_run,
     )
 
     depois = None

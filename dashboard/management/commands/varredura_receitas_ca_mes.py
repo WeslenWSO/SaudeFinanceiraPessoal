@@ -69,6 +69,12 @@ class Command(BaseCommand):
         al = loc.get('alinhar') or {}
         rc = loc.get('reconciliar') or {}
         co = loc.get('consolidar') or {}
+        eq = loc.get('equalizar') or {}
+        self.stdout.write(
+            f'Equalizados c/ CA: {eq.get("ajustados", 0)}  '
+            f'bloqueados extrato: {eq.get("bloqueados_extrato", 0)}  '
+            f'sem CAR local: {eq.get("sem_car_local", 0)}'
+        )
         self.stdout.write(
             f'Baixas alinhadas: {al.get("ajustados", 0)}  '
             f'reconciliadas: {rc.get("ajustados", 0)}  '
