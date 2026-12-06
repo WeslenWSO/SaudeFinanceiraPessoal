@@ -156,7 +156,7 @@
                                     {% for val in linha.valores %}
                                     {% with mes_idx=forloop.counter %}
                                     {% with ref=linha.valores_ref|fluxo_item:mes_idx dif=linha.valores_dif|fluxo_item:mes_idx %}
-                                    <td data-valor="{{ val|default:0 }}" class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' or linha.bloco == 'estorno' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
+                                    <td data-valor="{{ val|default_if_none:0|floatformat:2 }}" class="text-end text-nowrap{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' or linha.bloco == 'estorno' %} text-despesa{% elif linha.bloco == 'receita' and val %} text-receita{% elif linha.bloco == 'resultado' %}{% if val < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}{% if dif %} bg-warning bg-opacity-25{% endif %}">
                                         <div>
                                         {% if val and linha.categoria_id and linha.nivel == 'item' %}
                                         <a href="{% url_lancamentos_fluxo ano mes_idx linha.categoria_id linha.bloco %}"
@@ -395,7 +395,7 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
           ticks: {
             font: { size: window.innerWidth < 576 ? 9 : 11 },
             callback: function(v) {
-              return 'R$ ' + Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+              return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             },
           },
         },
