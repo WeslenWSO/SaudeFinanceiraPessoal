@@ -382,6 +382,9 @@ def conta_azul_testar(request, pk):
 
 @login_required
 def conta_azul_sincronizar(request, pk):
+    from django.db import close_old_connections
+
+    close_old_connections()
     empresa = get_object_or_404(Empresa, pk=pk)
     if not _empresa_autorizada(request, empresa):
         messages.error(request, 'Sem permissão.')
@@ -886,8 +889,8 @@ def conta_azul_sincronizar_dashboard(request):
     except OperationalError as exc:
         messages.error(
             request,
-            'Banco SQLite ocupado (database is locked). '
-            'Feche outras abas do sistema / pause o OneDrive e tente novamente. '
+            'Falha de conexão com o banco durante a sincronização. '
+            'No Render isso pode ocorrer em sync longos — aguarde e tente de novo. '
             f'Detalhe: {exc}',
         )
     except ContaAzulAPIError as exc:

@@ -16,23 +16,55 @@ from django.utils.dateparse import parse_date, parse_datetime
 T = TypeVar('T')
 
 
+def _erro_db_transiente(exc: OperationalError) -> bool:
+    """SQLite locked ou Postgres/Render (SSL EOF, conexão idle fechada)."""
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            'database is locked',
+            'ssl syscall error',
+            'eof detected',
+            'server closed',
+            'could not connect',
+            'connection already closed',
+            'connection timed out',
+            'broken pipe',
+            'connection reset',
+        )
+    )
+
+
 def _com_retry_sqlite(fn: Callable[[], T], *, tentativas: int = 6) -> T:
-    """Repete em 'database is locked' (SQLite + OneDrive / sync longo)."""
+    """Repete em falhas transitórias de DB (sync longo + API Conta Azul)."""
+    from django.db import close_old_connections
+
     ultimo: Exception | None = None
     for i in range(tentativas):
         try:
             return fn()
         except OperationalError as exc:
             ultimo = exc
-            if 'locked' not in str(exc).lower():
+            if not _erro_db_transiente(exc):
                 raise
             try:
                 connection.close()
             except Exception:
                 pass
-            time.sleep(0.4 * (i + 1))
+            close_old_connections()
+            time.sleep(min(2.0, 0.4 * (2 ** i)))
     assert ultimo is not None
     raise ultimo
+
+
+def _renovar_conexao_db() -> None:
+    from django.db import close_old_connections
+
+    try:
+        connection.close()
+    except Exception:
+        pass
+    close_old_connections()
 
 from categoria.models import Categoria, CentroCusto
 from cliente.models import Cliente
@@ -1408,6 +1440,8 @@ def importar_receitas(
     except ContaAzulAPIError as exc:
         return {**stats, 'erro': str(exc)}
 
+    _renovar_conexao_db()
+
     if somente_recebidos:
         itens = sorted(
             itens,
@@ -1437,6 +1471,8 @@ def importar_receitas(
             if parcela_id not in cache_parcelas:
                 if chamadas_detalhe < limite_detalhe:
                     chamadas_detalhe += 1
+                    if chamadas_detalhe % 40 == 0:
+                        _renovar_conexao_db()
                     item = _enriquecer_item_receita(client, item, cache_parcelas)
             else:
                 item = _enriquecer_item_receita(client, item, cache_parcelas)
@@ -1445,6 +1481,8 @@ def importar_receitas(
         if somente_recebidos and status_local == 'pago' and not data_pg:
             if chamadas_detalhe < limite_detalhe and parcela_id not in cache_parcelas:
                 chamadas_detalhe += 1
+                if chamadas_detalhe % 40 == 0:
+                    _renovar_conexao_db()
             item = _enriquecer_item_receita(client, item, cache_parcelas)
             status_local = _map_status_receita(item)
             data_pg = _data_recebimento_item(item)
@@ -1492,6 +1530,7 @@ def importar_receitas(
         ))
 
     if preparados and not dry_run:
+        _renovar_conexao_db()
         ids = [p[0] for p in preparados]
         existentes = {
             c.conta_azul_parcela_id: c
@@ -2122,8 +2161,10 @@ def sincronizar_conta_azul(
             resultado['contas'] = importar_contas_financeiras(empresa, client, dry_run=dry_run)
             resultado['clientes'] = importar_clientes(empresa, client, dry_run=dry_run)
             resultado['fornecedores'] = importar_fornecedores(empresa, client, dry_run=dry_run)
+            _renovar_conexao_db()
         if data_de and data_ate:
             if receitas:
+                _renovar_conexao_db()
                 resultado['receitas'] = importar_receitas(
                     empresa,
                     client,

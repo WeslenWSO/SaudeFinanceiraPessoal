@@ -27,7 +27,7 @@ def _opcoes_para_json(opcoes: dict) -> dict:
 
 def executar_sync_conta_azul(empresa_id: int, opcoes: dict) -> None:
     """Executa sync no processo atual (com conexão DB limpa)."""
-    from django.db import close_old_connections
+    from django.db import OperationalError, close_old_connections
 
     from dashboard.conta_azul.sync import (
         mensagem_sync_para_usuario,
@@ -46,6 +46,15 @@ def executar_sync_conta_azul(empresa_id: int, opcoes: dict) -> None:
     except ContaAzulAPIError as exc:
         gravar_mensagem_sync(empresa_id, 'error', f'Conta Azul: {exc}')
         logger.warning('Sync Conta Azul — API (empresa=%s): %s', empresa_id, exc)
+    except OperationalError as exc:
+        gravar_mensagem_sync(
+            empresa_id,
+            'error',
+            'Conexão com o banco caiu durante a sincronização (comum no Render em períodos '
+            'longos). Aguarde 1 minuto e sincronize de novo — o job pode ter gravado parte dos dados. '
+            f'Detalhe: {exc}',
+        )
+        logger.warning('Sync Conta Azul — DB (empresa=%s): %s', empresa_id, exc)
     except Exception as exc:
         gravar_mensagem_sync(empresa_id, 'error', f'Sincronização Conta Azul falhou: {exc}')
         logger.exception('Falha na sincronização Conta Azul (empresa=%s)', empresa_id)

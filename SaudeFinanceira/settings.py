@@ -278,6 +278,8 @@ if _database_url:
         return db_settings
 
     DATABASES['default'] = _completar_host_postgres_render(DATABASES['default'])
+    if str(DATABASES['default'].get('ENGINE', '')).endswith('postgresql'):
+        DATABASES['default']['CONN_HEALTH_CHECKS'] = True
 elif os.environ.get('USE_POSTGRES', '').strip().lower() in ('1', 'true', 'yes'):
     DATABASES['default'] = {
         'ENGINE': 'django.db.backends.postgresql',
@@ -287,6 +289,7 @@ elif os.environ.get('USE_POSTGRES', '').strip().lower() in ('1', 'true', 'yes'):
         'HOST': os.environ.get('POSTGRES_HOST', 'localhost').strip() or 'localhost',
         'PORT': os.environ.get('POSTGRES_PORT', '5432').strip() or '5432',
         'CONN_MAX_AGE': 600,
+        'CONN_HEALTH_CHECKS': True,
     }
 
 
