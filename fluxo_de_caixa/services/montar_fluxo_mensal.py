@@ -246,10 +246,12 @@ def _linha_planilha(
     grupo_key: str | None = None,
 ) -> dict:
     negativo = bloco in ('despesa', 'investimento', 'lucro', 'estorno')
+    total = sum((v or Decimal('0')) for v in valores)
     return {
         'grupo': grupo,
         'categoria': categoria,
         'valores': valores,
+        'total': total,
         'nivel': nivel,
         'indent': indent,
         'categoria_id': categoria_id,

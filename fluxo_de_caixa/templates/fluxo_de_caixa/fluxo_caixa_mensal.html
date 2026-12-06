@@ -96,6 +96,7 @@
                                         <span class="d-md-none">{{ mc.numero }}/{{ ano|stringformat:"d"|slice:"2:" }}</span>
                                     </th>
                                     {% endfor %}
+                                    <th class="text-end col-total">Total</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -139,10 +140,15 @@
                                     </td>
                                     {% endwith %}
                                     {% endfor %}
+                                    <td data-valor="{{ linha.total|default_if_none:0|floatformat:2 }}" class="text-end text-nowrap col-total{% if linha.nivel == 'subtotal' or linha.nivel == 'total' or linha.nivel == 'resultado' %} fw-bold{% endif %}{% if linha.negativo or linha.bloco == 'emprestimo' or linha.bloco == 'estorno' %} text-despesa{% elif linha.bloco == 'receita' and linha.total %} text-receita{% elif linha.bloco == 'resultado' %}{% if linha.total < 0 %} text-despesa{% else %} text-resultado{% endif %}{% endif %}">
+                                        {% if linha.total %}
+                                          {% if linha.negativo or linha.bloco == 'emprestimo' %}-R$ {{ linha.total|moeda_br }}{% else %}R$ {{ linha.total|moeda_br }}{% endif %}
+                                        {% else %}—{% endif %}
+                                    </td>
                                 </tr>
                                 {% empty %}
                                 <tr>
-                                    <td colspan="14" class="text-center text-muted py-4">
+                                    <td colspan="15" class="text-center text-muted py-4">
                                         Sem movimentação no ano. Sincronize o Conta Azul e confira se as categorias têm o campo <em>Grupo</em> preenchido.
                                     </td>
                                 </tr>
