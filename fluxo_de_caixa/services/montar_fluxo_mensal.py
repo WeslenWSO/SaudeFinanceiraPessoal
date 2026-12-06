@@ -99,50 +99,46 @@ def _mapa_planejado_por_categoria(empresa, ano) -> dict[int, list[Decimal]]:
 
 def _mapa_receitas_por_categoria_mes(empresa, ano) -> dict[tuple[int, int], Decimal]:
     """
-    Regime de caixa: uma contribuição por CAR/mês (baixas idênticas não somam em dobro).
+    Regime de caixa: uma passagem pelas baixas do ano (sem CAR×12 — evita timeout no servidor).
+    Ignora cancelados e baixas/parcelas espelhadas (mesma regra da listagem de lançamentos).
     """
-    from fluxo_de_caixa.services.receita_regime_caixa import (
-        contribuicao_receita_car_mes,
-        escolher_cars_unicos_por_parcela_ca,
-    )
+    from fluxo_de_caixa.services.receita_regime_caixa import filtrar_baixas_receita_fluxo
 
     mapa: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal('0'))
 
-    ids_baixa = set(
+    baixas_qs = (
         BaixaContaAReceber.objects.filter(
             empresa=empresa,
             data_recebimento__year=ano,
             conta_a_receber__categoria_id__isnull=False,
             conta_a_receber__status__in=['pago', 'cartao'],
-        ).values_list('conta_a_receber_id', flat=True)
+        )
+        .select_related('conta_a_receber')
+        .order_by('data_recebimento', 'pk')
     )
-    ids_car_sem_baixa = set(
+    baixas_list = list(baixas_qs)
+    for b in filtrar_baixas_receita_fluxo(baixas_list):
+        car = b.conta_a_receber
+        mapa[(car.categoria_id, b.data_recebimento.month)] += (
+            b.valor_recebido or Decimal('0')
+        )
+
+    valor_car = Coalesce(F('valor_recebido'), F('valor_a_receber'))
+    for row in (
         ContaAReceber.objects.filter(
             empresa=empresa,
             categoria_id__isnull=False,
             status__in=['pago', 'cartao'],
+            data_recebimento__isnull=False,
             data_recebimento__year=ano,
         )
         .exclude(status='cancelado')
         .annotate(n_baixas=Count('baixas'))
         .filter(n_baixas=0)
-        .values_list('pk', flat=True)
-    )
-    car_ids = ids_baixa | ids_car_sem_baixa
-    if not car_ids:
-        return mapa
-
-    cars = escolher_cars_unicos_por_parcela_ca(
-        ContaAReceber.objects.filter(pk__in=car_ids, categoria_id__isnull=False)
-        .exclude(status='cancelado')
-        .prefetch_related('baixas')
-    )
-    for car in cars:
-        cid = car.categoria_id
-        for mes in range(1, 13):
-            v = contribuicao_receita_car_mes(car, ano, mes)
-            if v > 0:
-                mapa[(cid, mes)] += v
+        .values('categoria_id', 'data_recebimento__month')
+        .annotate(total=Sum(valor_car))
+    ):
+        mapa[(row['categoria_id'], row['data_recebimento__month'])] += row['total'] or Decimal('0')
     return mapa
 
 
