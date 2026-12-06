@@ -114,7 +114,10 @@ def _liquido_extrato_baixa(baixa: dict) -> Decimal:
         bruto = _parse_decimal(comp.get('valor_bruto'))
         juros = _parse_decimal(comp.get('juros')) + _parse_decimal(comp.get('multa'))
         desc = _parse_decimal(comp.get('desconto'))
-        calc = bruto + juros - desc
+        from dashboard.conta_azul.sync import _parse_tarifa_composicao
+
+        tarifa = _parse_tarifa_composicao(comp)
+        calc = bruto + juros - desc - tarifa
         if calc > 0:
             return calc
     return Decimal('0')

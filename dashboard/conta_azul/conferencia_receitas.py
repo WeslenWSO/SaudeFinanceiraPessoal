@@ -506,7 +506,64 @@ def alinhar_baixas_fluxo_car_ca(
         b.data_recebimento = car.data_recebimento
         if novo_valor is not None:
             b.valor_recebido = novo_valor
-        b.save(update_fields=['data_recebimento', 'valor_recebido', 'data_atualizacao'])
+        b.desconto = car.desconto or Decimal('0')
+        b.juros = car.juros or Decimal('0')
+        b.tarifas = car.tarifas or Decimal('0')
+        b.save(update_fields=[
+            'data_recebimento', 'valor_recebido', 'desconto', 'juros', 'tarifas',
+            'data_atualizacao',
+        ])
+        stats['ajustados'] += 1
+    return stats
+
+
+def alinhar_valor_baixa_mesmo_mes_com_car(
+    empresa,
+    data_de: date,
+    data_ate: date,
+    *,
+    dry_run: bool = False,
+) -> dict:
+    """Baixa já no mês correto, mas valor bruto (sem tarifa) — alinha ao Total Recebido do CAR."""
+    stats = {'ajustados': 0, 'ignorados_extrato': 0, 'detalhes': []}
+    for car in (
+        ContaAReceber.objects.filter(
+            empresa=empresa,
+            conta_azul_parcela_id__gt='',
+            status__in=['pago', 'cartao'],
+            data_recebimento__gte=data_de,
+            data_recebimento__lte=data_ate,
+        )
+        .exclude(status='cancelado')
+        .annotate(n_baixas=Count('baixas'))
+        .filter(n_baixas=1)
+        .prefetch_related('baixas__extrato_movimentos')
+    ):
+        alvo = car.valor_recebido
+        if alvo is None:
+            continue
+        b = car.baixas.first()
+        if not b or not (data_de <= b.data_recebimento <= data_ate):
+            continue
+        if b.extrato_movimentos.exists():
+            stats['ignorados_extrato'] += 1
+            continue
+        if abs((b.valor_recebido or Decimal('0')) - alvo) <= Decimal('0.01'):
+            continue
+        stats['detalhes'].append({
+            'car_id': car.pk,
+            'baixa_id': b.pk,
+            'de': float(b.valor_recebido or 0),
+            'para': float(alvo),
+        })
+        if dry_run:
+            stats['ajustados'] += 1
+            continue
+        b.valor_recebido = alvo
+        b.desconto = car.desconto or Decimal('0')
+        b.juros = car.juros or Decimal('0')
+        b.tarifas = car.tarifas or Decimal('0')
+        b.save(update_fields=['valor_recebido', 'desconto', 'juros', 'tarifas', 'data_atualizacao'])
         stats['ajustados'] += 1
     return stats
 

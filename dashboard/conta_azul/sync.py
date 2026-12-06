@@ -176,12 +176,21 @@ def _composicao_dict(raw) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
+def _parse_tarifa_composicao(comp: dict) -> Decimal:
+    return _parse_decimal(
+        comp.get('taxa')
+        or comp.get('tarifa')
+        or comp.get('tarifas')
+        or comp.get('valor_taxa')
+    )
+
+
 def _composicao_valores_item(item: dict) -> dict[str, Decimal]:
     """
-    Agrega juros, multa, desconto e valor bruto/líquido das baixas (ou do item).
-    Alinha com «Total pago» do Conta Azul: bruto + juros + multa - desconto.
+    Agrega juros, multa, desconto, tarifa e valor bruto/líquido das baixas (ou do item).
+    «Total Recebido» no CA = líquido após tarifa (regime de caixa).
     """
-    juros = multa = desconto = valor_bruto = valor_liquido = Decimal('0')
+    juros = multa = desconto = tarifa = valor_bruto = valor_liquido = Decimal('0')
     baixas = [b for b in (item.get('baixas') or []) if isinstance(b, dict)]
     fontes = baixas if baixas else [item]
     for src in fontes:
@@ -191,6 +200,7 @@ def _composicao_valores_item(item: dict) -> dict[str, Decimal]:
         juros += _parse_decimal(comp.get('juros'))
         multa += _parse_decimal(comp.get('multa'))
         desconto += _parse_decimal(comp.get('desconto'))
+        tarifa += _parse_tarifa_composicao(comp)
         valor_bruto += _parse_decimal(comp.get('valor_bruto'))
         vl = _parse_decimal(comp.get('valor_liquido'))
         if vl > 0:
@@ -199,6 +209,7 @@ def _composicao_valores_item(item: dict) -> dict[str, Decimal]:
         'juros': juros,
         'multa': multa,
         'desconto': desconto,
+        'tarifa': tarifa,
         'valor_bruto': valor_bruto,
         'valor_liquido': valor_liquido,
     }
@@ -251,15 +262,18 @@ def _valor_pago_cap_item(item: dict, *, status_local: str, valor_doc: Decimal) -
 
 
 def _total_pago_liquido_item(item: dict) -> Decimal:
-    """Total efetivamente pago (regime de caixa), como «Total pago» no Conta Azul."""
+    """Total recebido/pago (regime de caixa), como «Total Recebido» no Conta Azul (após tarifa)."""
     comp = _composicao_valores_item(item)
+    bruto = comp['valor_bruto'] if comp['valor_bruto'] > 0 else _valor_bruto_pago_item(item)
     if comp['valor_liquido'] > 0:
-        return comp['valor_liquido']
+        vl = comp['valor_liquido']
+        if comp['tarifa'] > 0 and bruto > 0 and abs(vl - bruto) < Decimal('0.02'):
+            vl = bruto + comp['juros'] + comp['multa'] - comp['desconto'] - comp['tarifa']
+        return vl
     vtl = _parse_decimal(item.get('valor_total_liquido'))
     if vtl > 0:
         return vtl
-    bruto = comp['valor_bruto'] if comp['valor_bruto'] > 0 else _valor_bruto_pago_item(item)
-    liquido = bruto + comp['juros'] + comp['multa'] - comp['desconto']
+    liquido = bruto + comp['juros'] + comp['multa'] - comp['desconto'] - comp['tarifa']
     if liquido > 0:
         return liquido
     return _valor_bruto_pago_item(item)
@@ -482,10 +496,12 @@ def _precisa_detalhe_parcela_data_pagamento(item: dict) -> bool:
     ) and not _data_pagamento_de_baixas(item):
         return True
     if not _tem_composicao_baixa(item):
-        vp = _valor_pago_item(item)
         bruto = _valor_bruto_pago_item(item)
-        if bruto > 0 and vp > 0 and abs(bruto - vp) > Decimal('0.02'):
+        if bruto > 0:
             return True
+    comp = _composicao_valores_item(item)
+    if comp['tarifa'] <= 0 and _item_financeiro_pago(item) and _valor_bruto_pago_item(item) > 0:
+        return True
     return False
 
 
@@ -1290,8 +1306,62 @@ def _garantir_baixas_cars_pagos_importados(empresa, cars: list) -> int:
             empresa=empresa,
             data_recebimento=car.data_recebimento,
             valor_recebido=car.valor_recebido or car.valor_a_receber or Decimal('0'),
+            desconto=car.desconto or Decimal('0'),
+            juros=car.juros or Decimal('0'),
+            tarifas=car.tarifas or Decimal('0'),
             tipo_baixa='total',
         )
+        n += 1
+    return n
+
+
+def sincronizar_baixas_unicas_com_car(empresa, cars: list) -> int:
+    """
+    Atualiza baixa única sem extrato para refletir CAR pós-CA (Total Recebido líquido, tarifa).
+    O fluxo mensal usa BaixaContaAReceber.valor_recebido — deve bater com o Realizado do CA.
+    """
+    from django.db.models import Count
+
+    from contasareceber.models import BaixaContaAReceber
+
+    ids = [c.pk for c in cars if c.pk]
+    if not ids:
+        return 0
+    qs = (
+        ContaAReceber.objects.filter(empresa=empresa, pk__in=ids)
+        .annotate(n_baixas=Count('baixas'))
+        .filter(n_baixas=1)
+        .prefetch_related('baixas__extrato_movimentos')
+    )
+    n = 0
+    for car in qs:
+        if car.status not in ('pago', 'cartao') or not car.data_recebimento:
+            continue
+        b = car.baixas.first()
+        if not b or b.extrato_movimentos.exists():
+            continue
+        alvo_v = car.valor_recebido or Decimal('0')
+        alvo_desc = car.desconto or Decimal('0')
+        alvo_juros = car.juros or Decimal('0')
+        alvo_tar = car.tarifas or Decimal('0')
+        mudou = (
+            b.data_recebimento != car.data_recebimento
+            or abs((b.valor_recebido or Decimal('0')) - alvo_v) > Decimal('0.01')
+            or abs((b.desconto or Decimal('0')) - alvo_desc) > Decimal('0.01')
+            or abs((b.juros or Decimal('0')) - alvo_juros) > Decimal('0.01')
+            or abs((b.tarifas or Decimal('0')) - alvo_tar) > Decimal('0.01')
+        )
+        if not mudou:
+            continue
+        b.data_recebimento = car.data_recebimento
+        b.valor_recebido = alvo_v
+        b.desconto = alvo_desc
+        b.juros = alvo_juros
+        b.tarifas = alvo_tar
+        b.save(update_fields=[
+            'data_recebimento', 'valor_recebido', 'desconto', 'juros', 'tarifas',
+            'data_atualizacao',
+        ])
         n += 1
     return n
 
@@ -1371,6 +1441,7 @@ def importar_receitas(
         if cats and isinstance(cats[0], dict):
             cat_id = str(cats[0].get('id') or '')
         valor = _parse_decimal(item.get('valor') or item.get('total') or item.get('valor_liquido'))
+        comp_item = _composicao_valores_item(item)
         valor_pago = _valor_pago_item(item)
         if somente_recebidos and not data_pg:
             stats['ignorados_sem_data_recebimento'] += 1
@@ -1391,6 +1462,9 @@ def importar_receitas(
                 'data_emissao': _parse_data(item.get('data_competencia')) or data_de,
                 'valor_a_receber': valor,
                 'valor_recebido': valor_pago if status_local == 'pago' else Decimal('0'),
+                'desconto': comp_item['desconto'],
+                'juros': comp_item['juros'] + comp_item['multa'],
+                'tarifas': comp_item['tarifa'],
                 'data_recebimento': data_pg,
                 'status': status_local,
                 'doc': _documento_receita_item(item),
@@ -1429,7 +1503,8 @@ def importar_receitas(
                     defaults['autorizacao'] = auth_nf[:100]
         campos_update = (
             'cliente', 'data_vencimento', 'data_emissao', 'valor_a_receber',
-            'valor_recebido', 'data_recebimento', 'status', 'doc', 'autorizacao',
+            'valor_recebido', 'desconto', 'juros', 'tarifas',
+            'data_recebimento', 'status', 'doc', 'autorizacao',
             'observacao', 'categoria', 'conta_banco', 'forma_pagamento',
         )
         criar: list[ContaAReceber] = []
@@ -1456,8 +1531,12 @@ def importar_receitas(
         except IntegrityError:
             stats['erros'] += len(preparados)
         if criar or atualizar:
+            cars_afetados = list(existentes.values()) + criar
             stats['baixas_criadas'] += _garantir_baixas_cars_pagos_importados(
-                empresa, list(existentes.values()) + criar,
+                empresa, cars_afetados,
+            )
+            stats['baixas_sincronizadas'] = sincronizar_baixas_unicas_com_car(
+                empresa, cars_afetados,
             )
     if not dry_run and (preparados or itens):
         from contasareceber.nf_sync_discriminacao import alinhar_autorizacao_car_com_nf_empresa

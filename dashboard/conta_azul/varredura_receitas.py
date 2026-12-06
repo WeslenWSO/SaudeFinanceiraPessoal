@@ -12,6 +12,7 @@ from contasareceber.models import BaixaContaAReceber, ContaAReceber
 from dashboard.conta_azul.client import ContaAzulAPIError, ContaAzulClient
 from dashboard.conta_azul.conferencia_receitas import (
     alinhar_baixas_fluxo_car_ca,
+    alinhar_valor_baixa_mesmo_mes_com_car,
     conferir_receitas_mes,
 )
 from django.db.models import Sum
@@ -96,6 +97,9 @@ def equalizar_fluxo_tipo_r_com_ca(
             empresa=empresa,
             data_recebimento=data_rec,
             valor_recebido=v_ca,
+            desconto=car.desconto or Decimal('0'),
+            juros=car.juros or Decimal('0'),
+            tarifas=car.tarifas or Decimal('0'),
             tipo_baixa='total',
         )
         stats['ajustados'] += 1
@@ -153,7 +157,13 @@ def reconciliar_baixa_unica_com_car(
             continue
         b.data_recebimento = alvo_data
         b.valor_recebido = alvo_valor
-        b.save(update_fields=['data_recebimento', 'valor_recebido', 'data_atualizacao'])
+        b.desconto = car.desconto or Decimal('0')
+        b.juros = car.juros or Decimal('0')
+        b.tarifas = car.tarifas or Decimal('0')
+        b.save(update_fields=[
+            'data_recebimento', 'valor_recebido', 'desconto', 'juros', 'tarifas',
+            'data_atualizacao',
+        ])
         stats['ajustados'] += 1
     return stats
 
@@ -213,6 +223,9 @@ def consolidar_baixas_sem_movimento_extrato(
             empresa=empresa,
             data_recebimento=car.data_recebimento,
             valor_recebido=alvo,
+            desconto=car.desconto or Decimal('0'),
+            juros=car.juros or Decimal('0'),
+            tarifas=car.tarifas or Decimal('0'),
             tipo_baixa='total',
         )
         stats['consolidados'] += 1
@@ -229,6 +242,9 @@ def aplicar_correcoes_locais_receitas(
 ) -> dict:
     out = {
         'alinhar': alinhar_baixas_fluxo_car_ca(empresa, data_de, data_ate, dry_run=dry_run),
+        'valor_liquido': alinhar_valor_baixa_mesmo_mes_com_car(
+            empresa, data_de, data_ate, dry_run=dry_run
+        ),
         'reconciliar': reconciliar_baixa_unica_com_car(
             empresa, data_de, data_ate, dry_run=dry_run
         ),
