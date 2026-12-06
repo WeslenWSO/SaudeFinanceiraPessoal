@@ -86,6 +86,7 @@ _RE_DESC_NF = re.compile(r'(?:nota fiscal|\bnf\b)\s*[:#nº°]?\s*(\d+)', re.IGNO
 
 # Limite de GET /parcelas/{id} por execução (NSU em títulos pagos; evita timeout no Render).
 LIMITE_DETALHE_PARCELA_SYNC = 15
+LIMITE_RECONCILIAR_CAP_STALE = 120
 # Conta Azul: data_vencimento_de..ate na busca com filtro de pagamento, máx. 365 dias.
 MAX_DIAS_JANELA_VENCIMENTO_CA_API = 365
 
@@ -1338,6 +1339,95 @@ def importar_receitas(
     return stats
 
 
+def _aplicar_pagamento_cap_de_item_ca(cap: ContasaPagar, item: dict, data_ref: date) -> bool:
+    """Atualiza dtPag/valorPago/status na CAP a partir do item/baixas do Conta Azul."""
+    status_local = _map_status_despesa(item)
+    valor = _parse_decimal(item.get('valor') or item.get('total'))
+    valor_pago = _valor_pago_cap_item(item, status_local=status_local, valor_doc=valor)
+    data_pg = _data_pagamento_item(item, data_ref)
+    mudou_data = cap.dtPag != data_pg
+    cap.dtPag = data_pg
+    cap.valorPago = valor_pago
+    cap.status = status_local
+    return mudou_data
+
+
+def atualizar_cap_conta_azul_por_parcela(
+    empresa,
+    cap: ContasaPagar,
+    client: ContaAzulClient | None = None,
+) -> dict:
+    """Busca a parcela no CA e alinha data de pagamento (correções feitas no Conta Azul)."""
+    pid = (cap.conta_azul_parcela_id or '').strip()
+    out = {'ok': False, 'mudou_data': False, 'dtPag': None, 'erro': ''}
+    if not pid:
+        out['erro'] = 'CAP sem conta_azul_parcela_id.'
+        return out
+    if cap.empresa_id != empresa.pk:
+        out['erro'] = 'CAP não pertence à empresa.'
+        return out
+    if client is None:
+        client = ContaAzulClient.para_empresa(empresa)
+    cache: dict[str, dict] = {}
+    try:
+        item = _enriquecer_item_receita(client, {'id': pid}, cache)
+    except ContaAzulAPIError as exc:
+        out['erro'] = str(exc)
+        return out
+    if not item:
+        out['erro'] = 'Parcela não encontrada no Conta Azul.'
+        return out
+    ref = cap.dtPag or cap.dtvenc or timezone.now().date()
+    mudou = _aplicar_pagamento_cap_de_item_ca(cap, item, ref)
+    cap.save(update_fields=['dtPag', 'valorPago', 'status'])
+    out['ok'] = True
+    out['mudou_data'] = mudou
+    out['dtPag'] = cap.dtPag.isoformat() if cap.dtPag else None
+    return out
+
+
+def _reconciliar_caps_despesa_stale_periodo(
+    empresa,
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+    parcela_ids_na_busca: set[str],
+) -> dict:
+    """
+    CAPs locais com dtPag no período que não voltaram na busca CA (data corrigida no CA).
+    Consulta o detalhe da parcela e atualiza dtPag/valor.
+    """
+    stats = {'verificados': 0, 'atualizados': 0, 'datas_corrigidas': 0, 'erros': 0}
+    caps = (
+        ContasaPagar.objects.filter(
+            empresa=empresa,
+            conta_azul_parcela_id__gt='',
+            dtPag__gte=data_de,
+            dtPag__lte=data_ate,
+        )
+        .exclude(conta_azul_parcela_id__in=parcela_ids_na_busca)
+        .order_by('dtPag', 'id')[:LIMITE_RECONCILIAR_CAP_STALE]
+    )
+    cache_parcelas: dict[str, dict] = {}
+    for cap in caps:
+        stats['verificados'] += 1
+        pid = cap.conta_azul_parcela_id.strip()
+        try:
+            item = _enriquecer_item_receita(client, {'id': pid}, cache_parcelas)
+        except ContaAzulAPIError:
+            stats['erros'] += 1
+            continue
+        if not item:
+            stats['erros'] += 1
+            continue
+        mudou_data = _aplicar_pagamento_cap_de_item_ca(cap, item, data_de)
+        cap.save(update_fields=['dtPag', 'valorPago', 'status'])
+        stats['atualizados'] += 1
+        if mudou_data:
+            stats['datas_corrigidas'] += 1
+    return stats
+
+
 def _params_busca_despesas(
     data_de: date,
     data_ate: date,
@@ -1534,6 +1624,11 @@ def importar_despesas(
                 stats['atualizados'] += len(atualizar)
         except IntegrityError:
             stats['erros'] += len(preparados)
+    if por_pagamento and not dry_run:
+        ids_busca = {p[0] for p in preparados}
+        stats['reconciliacao_data_ca'] = _reconciliar_caps_despesa_stale_periodo(
+            empresa, client, data_de, data_ate, ids_busca,
+        )
     if chamadas_detalhe >= limite_detalhe:
         stats['detalhes_limitados'] = chamadas_detalhe
     return stats
