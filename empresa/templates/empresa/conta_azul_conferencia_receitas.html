@@ -136,6 +136,18 @@
         <tr><td colspan="4" class="text-muted">Sem grupos 3.xx no período.</td></tr>
         {% endfor %}
       </tbody>
+      {% if conferencia.grupos_resumo %}
+      <tfoot class="table-light">
+        <tr class="fw-bold">
+          <td>TOTAL</td>
+          <td class="text-end">{% if conferencia.ca_ok %}R$ {{ conferencia.grupos_totais.total_ca|floatformat:2 }}{% else %}—{% endif %}</td>
+          <td class="text-end">R$ {{ conferencia.grupos_totais.total_fluxo|floatformat:2 }}</td>
+          <td class="text-end {% if conferencia.ca_ok and conferencia.grupos_totais.dif_ca_fluxo %}text-danger{% endif %}">
+            {% if conferencia.ca_ok %}R$ {{ conferencia.grupos_totais.dif_ca_fluxo|floatformat:2 }}{% else %}—{% endif %}
+          </td>
+        </tr>
+      </tfoot>
+      {% endif %}
     </table>
     </div>
   </div>
@@ -158,6 +170,7 @@
           <tr>
             <th>Data CA</th>
             <th class="text-end">Valor CA</th>
+            <th class="text-end">Total</th>
             <th>Descrição / categoria</th>
             <th>Situação no SF</th>
             <th>Data no SF</th>
@@ -170,6 +183,7 @@
               {% if r.data_ca %}{{ r.data_ca|date:"d/m/Y" }}{% else %}<span class="text-muted">—</span>{% endif %}
             </td>
             <td class="text-end fw-semibold">R$ {{ r.valor_ca|floatformat:2 }}</td>
+            <td class="text-end text-muted">R$ {{ r.total_acumulado|floatformat:2 }}</td>
             <td>
               <span class="d-block">{{ r.descricao|truncatechars:70 }}</span>
               <span class="small text-muted">{{ r.categoria_nome|truncatechars:50 }}</span>
@@ -192,6 +206,13 @@
           </tr>
           {% endfor %}
         </tbody>
+        <tfoot class="table-light">
+          <tr class="fw-bold">
+            <td colspan="2" class="text-end">TOTAL</td>
+            <td class="text-end">R$ {{ conferencia.total_ca_sem_fluxo|floatformat:2 }}</td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
   </div>

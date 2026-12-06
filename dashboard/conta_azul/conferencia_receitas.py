@@ -387,6 +387,10 @@ def listar_ca_sem_contribuicao_fluxo_mes(
         ),
         reverse=True,
     )
+    acum = Decimal('0')
+    for row in linhas:
+        acum += row['valor_ca']
+        row['total_acumulado'] = acum
     return linhas
 
 
@@ -628,9 +632,16 @@ def conferir_receitas_mes(
             'dif_ca_fluxo': tca - total_fluxo_g,
         })
 
+    grupos_totais = {
+        'total_ca': sum(g['total_ca'] for g in grupos_resumo),
+        'total_fluxo': sum(g['total_fluxo'] for g in grupos_resumo),
+        'dif_ca_fluxo': sum(g['dif_ca_fluxo'] for g in grupos_resumo),
+    }
+
     return {
         'linhas': linhas,
         'grupos_resumo': grupos_resumo,
+        'grupos_totais': grupos_totais,
         'total_ca': total_ca,
         'total_ca_tipo_r': total_ca_tipo_r,
         'total_ca_fora_tipo_r': total_ca_fora_tipo_r,
