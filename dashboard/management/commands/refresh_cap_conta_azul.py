@@ -31,6 +31,12 @@ class Command(BaseCommand):
         if not out['ok']:
             raise CommandError(out.get('erro') or 'Falha ao atualizar.')
 
+        if out.get('cancelada'):
+            self.stdout.write(self.style.SUCCESS(
+                f"CAP #{cap.pk} cancelada no SF (parcela ausente no Conta Azul)."
+            ))
+            return
+
         msg = f"CAP #{cap.pk} atualizada. dtPag={out['dtPag'] or '—'}"
         if out['mudou_data']:
             self.stdout.write(self.style.SUCCESS(msg + ' (data alterada)'))

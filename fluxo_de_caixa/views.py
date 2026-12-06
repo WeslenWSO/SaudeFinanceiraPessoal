@@ -14,6 +14,7 @@ from empresa.models import Empresa
 from fluxo_de_caixa.services.lancamentos_celula import (
     BLOCO_TIPO_CAP,
     aplicar_categoria_lancamentos_celula,
+    cancelar_caps_selecionadas_fluxo,
     listar_lancamentos_celula_fluxo,
     tipo_categoria_para_bloco,
 )
@@ -161,11 +162,28 @@ def lancamentos_celula(request):
     )
 
     if request.method == 'POST':
+        acao = (request.POST.get('acao') or 'categoria').strip()
+        selecionados = request.POST.getlist('selecionados')
+
+        if acao == 'cancelar_ca':
+            forcar = request.POST.get('forcar_cancelar') == '1'
+            n, msgs = cancelar_caps_selecionadas_fluxo(
+                empresa, bloco, selecionados, forcar_local=forcar,
+            )
+            if n:
+                messages.success(
+                    request,
+                    f'{n} título(s) cancelado(s) no sistema e removido(s) do fluxo.',
+                )
+            else:
+                texto = ' '.join(msgs[:5]) if msgs else 'Nenhum título foi cancelado.'
+                messages.warning(request, texto)
+            return redirect(voltar_url)
+
         try:
             nova_categoria_id = int(request.POST.get('nova_categoria_id') or 0)
         except (TypeError, ValueError):
             nova_categoria_id = 0
-        selecionados = request.POST.getlist('selecionados')
         n, erro = aplicar_categoria_lancamentos_celula(
             empresa, bloco, selecionados, nova_categoria_id,
         )

@@ -12,6 +12,7 @@ from django.urls import reverse
 from contasapagar.models import ContasaPagar
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
 from fluxo_de_caixa.services.montar_fluxo_mensal import _cap_empresa_q
+from dashboard.conta_azul.sync import cancelar_cap_se_ausente_conta_azul
 
 BLOCO_TIPO_CAP = {
     'receita': 'R',
@@ -101,6 +102,45 @@ def aplicar_categoria_lancamentos_celula(
     if atualizados == 0:
         return 0, 'Nenhum lançamento foi atualizado.'
     return atualizados, None
+
+
+def cancelar_caps_selecionadas_fluxo(
+    empresa,
+    bloco: str,
+    selecionados: list[str],
+    *,
+    forcar_local: bool = False,
+) -> tuple[int, list[str]]:
+    """Cancela CAPs marcadas (ausentes no CA ou forçar no SF). Retorna (qtd_ok, mensagens)."""
+    if bloco in ('receita', 'estorno'):
+        return 0, ['Esta ação vale só para contas a pagar (CAP).']
+
+    cap_ids: list[int] = []
+    for key in selecionados:
+        if ':' not in key:
+            continue
+        kind, raw_id = key.split(':', 1)
+        if kind != 'cap':
+            continue
+        try:
+            cap_ids.append(int(raw_id))
+        except ValueError:
+            continue
+
+    if not cap_ids:
+        return 0, ['Nenhuma conta a pagar (CAP) selecionada.']
+
+    caps = ContasaPagar.objects.filter(id__in=cap_ids).filter(_cap_empresa_q(empresa))
+    msgs: list[str] = []
+    ok = 0
+    for cap in caps:
+        sucesso, msg = cancelar_cap_se_ausente_conta_azul(
+            empresa, cap, forcar_local=forcar_local,
+        )
+        msgs.append(msg)
+        if sucesso:
+            ok += 1
+    return ok, msgs
 
 
 def _intervalo_mes(ano: int, mes: int) -> tuple[date, date]:

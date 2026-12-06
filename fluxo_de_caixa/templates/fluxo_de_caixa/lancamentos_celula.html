@@ -72,11 +72,33 @@
   </div>
 
   {% if resultado.linhas %}
-  <div class="mb-3">
+  <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
     <button type="button" class="btn btn-primary btn-sm" id="btn-alterar-categoria-fluxo">
       <i class="fas fa-tags"></i> Alterar categoria dos selecionados
     </button>
-    <small class="text-muted ms-2">Marque os lançamentos e escolha a nova categoria no modal.</small>
+    {% if bloco != 'receita' and bloco != 'estorno' %}
+    <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
+          id="form-cancelar-ca-fluxo" onsubmit="return confirm('Cancelar no SF os títulos selecionados? Itens ainda existentes no Conta Azul não serão alterados.');">
+      {% csrf_token %}
+      <input type="hidden" name="acao" value="cancelar_ca">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <input type="hidden" name="mes" value="{{ mes }}">
+      <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+      <input type="hidden" name="bloco" value="{{ bloco }}">
+      {% if periodo_personalizado %}
+      <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
+      <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
+      {% endif %}
+      <button type="submit" class="btn btn-outline-danger btn-sm">
+        <i class="fas fa-ban"></i> Cancelar no SF (ausente no CA)
+      </button>
+      <label class="small text-muted ms-1 mb-0">
+        <input type="checkbox" name="forcar_cancelar" value="1" class="form-check-input me-1">
+        Forçar (duplicata só no SF)
+      </label>
+    </form>
+  {% endif %}
+    <small class="text-muted">Marque as linhas e use as ações acima.</small>
   </div>
   {% endif %}
 
@@ -308,6 +330,26 @@ document.addEventListener('DOMContentLoaded', function() {
       alert('Selecione uma categoria na busca.');
     }
   });
+
+  const formCancelarCa = document.getElementById('form-cancelar-ca-fluxo');
+  if (formCancelarCa) {
+    formCancelarCa.addEventListener('submit', function(e) {
+      const checked = document.querySelectorAll('.lancamento-checkbox-fluxo:checked');
+      if (!checked.length) {
+        e.preventDefault();
+        alert('Selecione pelo menos um lançamento.');
+        return;
+      }
+      formCancelarCa.querySelectorAll('input[name="selecionados"]').forEach(el => el.remove());
+      checked.forEach(cb => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'selecionados';
+        input.value = cb.value;
+        formCancelarCa.appendChild(input);
+      });
+    });
+  }
 });
 </script>
 {% endif %}

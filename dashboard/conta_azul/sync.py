@@ -1339,6 +1339,67 @@ def importar_receitas(
     return stats
 
 
+_MARCA_CAP_AUSENTE_CA = '[Cancelado: ausente no Conta Azul]'
+
+
+def _erro_parcela_nao_encontrada_ca(exc: ContaAzulAPIError) -> bool:
+    texto = str(exc)
+    return '→ 404' in texto or ' 404:' in texto or texto.strip().endswith('404')
+
+
+def _cancelar_cap_ausente_conta_azul(cap: ContasaPagar) -> None:
+    """Remove o título do fluxo de caixa (status cancelado, sem pagamento)."""
+    cap.status = 'cancelado'
+    cap.dtPag = None
+    cap.valorPago = Decimal('0')
+    obs = (cap.obs or '').strip()
+    if _MARCA_CAP_AUSENTE_CA not in obs:
+        cap.obs = f'{obs} {_MARCA_CAP_AUSENTE_CA}'.strip()[:250]
+
+
+def _parcela_existe_no_ca(client: ContaAzulClient, parcela_id: str) -> tuple[bool, str | None]:
+    """Retorna (existe, erro_api). False + erro se falha diferente de 404."""
+    pid = (parcela_id or '').strip()
+    if not pid:
+        return True, None
+    try:
+        detalhe = client.buscar_parcela_por_id(pid)
+    except ContaAzulAPIError as exc:
+        if _erro_parcela_nao_encontrada_ca(exc):
+            return False, None
+        return True, str(exc)
+    return bool(detalhe), None
+
+
+def cancelar_cap_se_ausente_conta_azul(
+    empresa,
+    cap: ContasaPagar,
+    client: ContaAzulClient | None = None,
+    *,
+    forcar_local: bool = False,
+) -> tuple[bool, str]:
+    """
+    Cancela CAP local se a parcela não existir mais no CA (ou forcar_local=True).
+    Retorna (sucesso, mensagem).
+    """
+    if cap.empresa_id != empresa.pk:
+        return False, 'CAP não pertence à empresa.'
+    pid = (cap.conta_azul_parcela_id or '').strip()
+    if not pid and not forcar_local:
+        return False, 'CAP sem parcela Conta Azul; marque "Forçar" se for duplicata só no SF.'
+    if pid and not forcar_local:
+        if client is None:
+            client = ContaAzulClient.para_empresa(empresa)
+        existe, erro = _parcela_existe_no_ca(client, pid)
+        if erro:
+            return False, erro
+        if existe:
+            return False, 'A parcela ainda existe no Conta Azul; título não foi cancelado.'
+    _cancelar_cap_ausente_conta_azul(cap)
+    cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
+    return True, f'CAP #{cap.pk} cancelada no sistema (some do fluxo).'
+
+
 def _aplicar_pagamento_cap_de_item_ca(cap: ContasaPagar, item: dict, data_ref: date) -> bool:
     """Atualiza dtPag/valorPago/status na CAP a partir do item/baixas do Conta Azul."""
     status_local = _map_status_despesa(item)
@@ -1359,7 +1420,7 @@ def atualizar_cap_conta_azul_por_parcela(
 ) -> dict:
     """Busca a parcela no CA e alinha data de pagamento (correções feitas no Conta Azul)."""
     pid = (cap.conta_azul_parcela_id or '').strip()
-    out = {'ok': False, 'mudou_data': False, 'dtPag': None, 'erro': ''}
+    out = {'ok': False, 'mudou_data': False, 'cancelada': False, 'dtPag': None, 'erro': ''}
     if not pid:
         out['erro'] = 'CAP sem conta_azul_parcela_id.'
         return out
@@ -1369,13 +1430,22 @@ def atualizar_cap_conta_azul_por_parcela(
     if client is None:
         client = ContaAzulClient.para_empresa(empresa)
     cache: dict[str, dict] = {}
-    try:
-        item = _enriquecer_item_receita(client, {'id': pid}, cache)
-    except ContaAzulAPIError as exc:
-        out['erro'] = str(exc)
+    existe, erro_api = _parcela_existe_no_ca(client, pid)
+    if erro_api:
+        out['erro'] = erro_api
         return out
+    if not existe:
+        _cancelar_cap_ausente_conta_azul(cap)
+        cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
+        out['ok'] = True
+        out['cancelada'] = True
+        return out
+    item = _enriquecer_item_receita(client, {'id': pid}, cache)
     if not item:
-        out['erro'] = 'Parcela não encontrada no Conta Azul.'
+        _cancelar_cap_ausente_conta_azul(cap)
+        cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
+        out['ok'] = True
+        out['cancelada'] = True
         return out
     ref = cap.dtPag or cap.dtvenc or timezone.now().date()
     mudou = _aplicar_pagamento_cap_de_item_ca(cap, item, ref)
@@ -1397,7 +1467,13 @@ def _reconciliar_caps_despesa_stale_periodo(
     CAPs locais com dtPag no período que não voltaram na busca CA (data corrigida no CA).
     Consulta o detalhe da parcela e atualiza dtPag/valor.
     """
-    stats = {'verificados': 0, 'atualizados': 0, 'datas_corrigidas': 0, 'erros': 0}
+    stats = {
+        'verificados': 0,
+        'atualizados': 0,
+        'datas_corrigidas': 0,
+        'cancelados_ausentes_ca': 0,
+        'erros': 0,
+    }
     caps = (
         ContasaPagar.objects.filter(
             empresa=empresa,
@@ -1412,13 +1488,20 @@ def _reconciliar_caps_despesa_stale_periodo(
     for cap in caps:
         stats['verificados'] += 1
         pid = cap.conta_azul_parcela_id.strip()
-        try:
-            item = _enriquecer_item_receita(client, {'id': pid}, cache_parcelas)
-        except ContaAzulAPIError:
+        existe, erro_api = _parcela_existe_no_ca(client, pid)
+        if erro_api:
             stats['erros'] += 1
             continue
+        if not existe:
+            _cancelar_cap_ausente_conta_azul(cap)
+            cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
+            stats['cancelados_ausentes_ca'] += 1
+            continue
+        item = _enriquecer_item_receita(client, {'id': pid}, cache_parcelas)
         if not item:
-            stats['erros'] += 1
+            _cancelar_cap_ausente_conta_azul(cap)
+            cap.save(update_fields=['status', 'dtPag', 'valorPago', 'obs'])
+            stats['cancelados_ausentes_ca'] += 1
             continue
         mudou_data = _aplicar_pagamento_cap_de_item_ca(cap, item, data_de)
         cap.save(update_fields=['dtPag', 'valorPago', 'status'])
