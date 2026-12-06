@@ -77,8 +77,53 @@
       {% if link_lista_externa %}
       <a href="{{ link_lista_externa }}" class="ms-auto">Abrir na listagem completa</a>
       {% endif %}
+      {% if bloco == 'receita' %}
+      <a href="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}&amp;conferir_ca=1"
+         class="btn btn-link btn-sm p-0">Conferir Conta Azul</a>
+      {% endif %}
     </div>
   </div>
+
+  {% if conferencia_ca %}
+  <div class="card shadow-sm mb-3 border-{% if conferencia_ca.diferenca %}warning{% else %}success{% endif %}">
+    <div class="card-header py-2 d-flex flex-wrap justify-content-between gap-2">
+      <span class="small fw-semibold">Conta Azul × SF (recebido no período)</span>
+      <span class="small">
+        CA <strong>R$ {{ conferencia_ca.total_ca|floatformat:2 }}</strong>
+        · SF <strong>R$ {{ conferencia_ca.total_sf|floatformat:2 }}</strong>
+        · Dif. <strong class="{% if conferencia_ca.diferenca %}text-danger{% endif %}">R$ {{ conferencia_ca.diferenca|floatformat:2 }}</strong>
+      </span>
+    </div>
+    {% if conferencia_ca.faltantes %}
+    <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Data CA</th>
+            <th>Descrição</th>
+            <th class="text-end">CA</th>
+            <th class="text-end">SF</th>
+            <th class="text-end">Falta</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in conferencia_ca.faltantes %}
+          <tr>
+            <td class="text-nowrap">{% if r.data_ca %}{{ r.data_ca|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+            <td class="small">{{ r.descricao|truncatechars:60 }}</td>
+            <td class="text-end">R$ {{ r.valor_ca|floatformat:2 }}</td>
+            <td class="text-end text-muted">R$ {{ r.valor_sf|floatformat:2 }}</td>
+            <td class="text-end fw-semibold">R$ {{ r.diff|floatformat:2 }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body py-2 small text-success mb-0">Totais batem com o Conta Azul nesta categoria.</div>
+    {% endif %}
+  </div>
+  {% endif %}
 
   {% if resultado.linhas %}
   <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
@@ -100,7 +145,7 @@
       {% endif %}
       {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
       <button type="submit" class="btn btn-outline-primary btn-sm">
-        <i class="fas fa-cloud-download-alt"></i> Importar faltantes CA
+        <i class="fas fa-cloud-download-alt"></i> Comparar CA e importar diferença
       </button>
     </form>
     {% endif %}

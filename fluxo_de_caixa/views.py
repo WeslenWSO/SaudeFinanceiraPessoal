@@ -215,38 +215,41 @@ def lancamentos_celula(request):
         if acao == 'importar_faltantes_ca' and bloco == 'receita':
             from calendar import monthrange
 
-            from dashboard.conta_azul.client import ContaAzulClient
-            from dashboard.conta_azul.conferencia_receitas import (
-                listar_parcelas_ca_faltantes_categoria,
-            )
-            from dashboard.conta_azul.sync import importar_parcelas_receita_por_ids
+            from dashboard.conta_azul.client import ContaAzulAPIError, ContaAzulClient
+            from dashboard.conta_azul.conferencia_receitas import sincronizar_receitas_faltantes_categoria
 
             di_eff = periodo_inicio or date(ano, mes, 1)
             df_eff = periodo_fim or date(ano, mes, monthrange(ano, mes)[1])
-            client = ContaAzulClient.para_empresa(empresa)
-            antes = listar_parcelas_ca_faltantes_categoria(
-                empresa, client, di_eff, df_eff, categoria, usar_cache=False,
-            )
-            pids = [r['parcela_id'] for r in antes]
-            stats = (
-                importar_parcelas_receita_por_ids(
-                    empresa, client, pids, data_de=di_eff, data_ate=df_eff,
+            try:
+                client = ContaAzulClient.para_empresa(empresa)
+                resultado_sync = sincronizar_receitas_faltantes_categoria(
+                    empresa, client, di_eff, df_eff, categoria,
                 )
-                if pids
-                else {'criados': 0, 'atualizados': 0, 'erro': None}
-            )
-            if stats.get('erro'):
-                messages.error(request, stats['erro'])
-            elif antes:
+            except ContaAzulAPIError as exc:
+                messages.error(request, str(exc))
+                return redirect(voltar_url)
+            depois = resultado_sync['depois']
+            antes = resultado_sync['antes']
+            err = (resultado_sync.get('import_parcelas') or {}).get('erro')
+            if err:
+                messages.error(request, err)
+            elif depois['n_faltantes'] == 0:
                 messages.success(
                     request,
-                    f'Conta Azul: importados/atualizados '
-                    f'{stats.get("criados", 0) + stats.get("atualizados", 0)} título(s) '
-                    f'({len(antes)} faltante(s) na categoria, {stats.get("parcelas", 0)} no mês).',
+                    f'Conferido com o Conta Azul: {depois["n_faltantes"]} faltante(s). '
+                    f'CA R$ {depois["total_ca"]:.2f} = SF R$ {depois["total_sf"]:.2f}. '
+                    f'(Antes: diferença R$ {antes["diferenca"]:.2f}, '
+                    f'{antes["n_faltantes"]} título(s).)',
                 )
             else:
-                messages.info(request, 'Nenhuma receita faltante do Conta Azul nesta categoria/período.')
-            return redirect(voltar_url)
+                messages.warning(
+                    request,
+                    f'Importados {len(resultado_sync.get("pids") or [])} título(s); '
+                    f'ainda faltam {depois["n_faltantes"]} (dif. R$ {depois["diferenca"]:.2f}). '
+                    f'CA R$ {depois["total_ca"]:.2f} × SF R$ {depois["total_sf"]:.2f}.',
+                )
+            sep = '&' if '?' in voltar_url else '?'
+            return redirect(f'{voltar_url}{sep}conferir_ca=1')
 
         try:
             nova_categoria_id = int(request.POST.get('nova_categoria_id') or 0)
@@ -309,6 +312,23 @@ def lancamentos_celula(request):
         q_lista['search'] = busca_descricao
     link_externa += '?' + urlencode(q_lista)
 
+    conferencia_ca = None
+    if bloco == 'receita' and params.get('conferir_ca') == '1':
+        try:
+            from dashboard.conta_azul.client import ContaAzulAPIError, ContaAzulClient
+            from dashboard.conta_azul.conferencia_receitas import comparar_ca_sf_categoria_periodo
+
+            conferencia_ca = comparar_ca_sf_categoria_periodo(
+                empresa,
+                ContaAzulClient.para_empresa(empresa),
+                di,
+                df,
+                categoria,
+                usar_cache=True,
+            )
+        except ContaAzulAPIError:
+            conferencia_ca = None
+
     return render(
         request,
         'fluxo_de_caixa/lancamentos_celula.html',
@@ -332,6 +352,7 @@ def lancamentos_celula(request):
             'tipo_categoria_bloco': tipo_categoria_para_bloco(bloco),
             'busca_descricao': busca_descricao,
             'lancamentos_query': request.GET.urlencode(),
+            'conferencia_ca': conferencia_ca,
         },
     )
 

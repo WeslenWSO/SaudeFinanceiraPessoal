@@ -71,6 +71,57 @@ _CACHE_CA_RECEBIDOS_SEC = 300
 _LIMITE_DETALHE_CONFERENCIA_CA = 100
 
 
+def _titulos_sf_fluxo_recebidos_categoria(
+    empresa,
+    data_de: date,
+    data_ate: date,
+    categoria: Categoria,
+) -> dict[str, dict]:
+    """Contribuição no fluxo no período só dos CAR desta categoria."""
+    from fluxo_de_caixa.services.receita_regime_caixa import contribuicao_receita_car_periodo
+
+    mapa: dict[str, dict] = {}
+    ids_com_baixa = BaixaContaAReceber.objects.filter(
+        empresa=empresa,
+        data_recebimento__gte=data_de,
+        data_recebimento__lte=data_ate,
+    ).values_list('conta_a_receber_id', flat=True)
+
+    cars = (
+        ContaAReceber.objects.filter(
+            empresa=empresa,
+            categoria=categoria,
+            conta_azul_parcela_id__gt='',
+        )
+        .exclude(status='cancelado')
+        .filter(
+            Q(pk__in=ids_com_baixa)
+            | Q(
+                status__in=['pago', 'cartao'],
+                data_recebimento__gte=data_de,
+                data_recebimento__lte=data_ate,
+            )
+        )
+        .distinct()
+        .prefetch_related('baixas')
+    )
+    for car in cars:
+        pid = (car.conta_azul_parcela_id or '').strip()
+        if not pid:
+            continue
+        v = contribuicao_receita_car_periodo(car, data_de, data_ate)
+        if v <= 0:
+            continue
+        if pid in mapa:
+            mapa[pid]['valor'] += v
+        else:
+            mapa[pid] = {
+                'valor': v,
+                'desc': (car.cliente or '')[:80],
+            }
+    return mapa
+
+
 def _titulos_ca_recebidos(
     empresa,
     client: ContaAzulClient,
@@ -78,6 +129,7 @@ def _titulos_ca_recebidos(
     data_ate: date,
     *,
     usar_cache: bool = True,
+    enriquecer_detalhe_todos: bool = False,
 ) -> dict[str, dict]:
     """Parcelas recebidas no período (API — filtro data pagamento/recebimento)."""
     from django.core.cache import cache
@@ -98,12 +150,13 @@ def _titulos_ca_recebidos(
     itens = buscar_receitas_recebidas_periodo(client, data_de, data_ate)
     cache_parcelas: dict[str, dict] = {}
     detalhes_buscados = 0
+    limite_detalhe = len(itens) if enriquecer_detalhe_todos else _LIMITE_DETALHE_CONFERENCIA_CA
     mapa: dict[str, dict] = {}
     for item in itens:
         pid = str(item.get('id') or item.get('id_parcela') or '').strip()
         if not pid or not _item_financeiro_pago(item):
             continue
-        if _precisa_detalhe_parcela_data_pagamento(item) and detalhes_buscados < _LIMITE_DETALHE_CONFERENCIA_CA:
+        if _precisa_detalhe_parcela_data_pagamento(item) and detalhes_buscados < limite_detalhe:
             item = _enriquecer_item_receita(client, item, cache_parcelas)
             detalhes_buscados += 1
         v = _valor_pago_item(item)
@@ -417,12 +470,18 @@ def listar_parcelas_ca_faltantes_categoria(
     categoria: Categoria,
     *,
     usar_cache: bool = False,
+    enriquecer_detalhe_todos: bool = True,
 ) -> list[dict]:
     """Parcelas recebidas no CA (tipo R) na categoria que não entram no fluxo SF no período."""
     ca = _titulos_ca_recebidos(
-        empresa, client, data_de, data_ate, usar_cache=usar_cache,
+        empresa,
+        client,
+        data_de,
+        data_ate,
+        usar_cache=usar_cache,
+        enriquecer_detalhe_todos=enriquecer_detalhe_todos,
     )
-    sf = _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate)
+    sf = _titulos_sf_fluxo_recebidos_categoria(empresa, data_de, data_ate, categoria)
     faltantes: list[dict] = []
     for pid, info in ca.items():
         if info.get('categoria_tipo') != 'R':
@@ -431,17 +490,130 @@ def listar_parcelas_ca_faltantes_categoria(
             continue
         v_ca = info['valor']
         v_sf = sf.get(pid, {}).get('valor', Decimal('0'))
-        if pid in sf and abs(v_ca - v_sf) <= Decimal('0.01'):
+        if abs(v_ca - v_sf) <= Decimal('0.01'):
             continue
         faltantes.append({
             'parcela_id': pid,
             'valor_ca': v_ca,
             'valor_sf': v_sf,
+            'diff': v_ca - v_sf,
             'descricao': info.get('desc') or '',
             'data_ca': info.get('data_recebimento'),
         })
     faltantes.sort(key=lambda r: (r['data_ca'] or date.min, -r['valor_ca']), reverse=True)
     return faltantes
+
+
+def comparar_ca_sf_categoria_periodo(
+    empresa,
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+    categoria: Categoria,
+    *,
+    usar_cache: bool = False,
+    enriquecer_detalhe_todos: bool = True,
+) -> dict:
+    """Totais e lista do que falta no SF vs CA nesta categoria (data recebimento)."""
+    ca = _titulos_ca_recebidos(
+        empresa,
+        client,
+        data_de,
+        data_ate,
+        usar_cache=usar_cache,
+        enriquecer_detalhe_todos=enriquecer_detalhe_todos,
+    )
+    sf = _titulos_sf_fluxo_recebidos_categoria(empresa, data_de, data_ate, categoria)
+    total_ca = Decimal('0')
+    faltantes: list[dict] = []
+    for pid, info in ca.items():
+        if info.get('categoria_tipo') != 'R':
+            continue
+        if not _titulo_ca_na_categoria_sf(info, categoria):
+            continue
+        v_ca = info['valor']
+        total_ca += v_ca
+        v_sf = sf.get(pid, {}).get('valor', Decimal('0'))
+        if abs(v_ca - v_sf) > Decimal('0.01'):
+            faltantes.append({
+                'parcela_id': pid,
+                'valor_ca': v_ca,
+                'valor_sf': v_sf,
+                'diff': v_ca - v_sf,
+                'descricao': info.get('desc') or '',
+                'data_ca': info.get('data_recebimento'),
+            })
+    faltantes.sort(key=lambda r: (r['data_ca'] or date.min, -r['valor_ca']), reverse=True)
+    total_sf = sum((r['valor'] for r in sf.values()), Decimal('0'))
+    return {
+        'total_ca': total_ca,
+        'total_sf': total_sf,
+        'diferenca': total_ca - total_sf,
+        'n_faltantes': len(faltantes),
+        'faltantes': faltantes,
+        'diff_faltantes': sum((r['valor_ca'] - r['valor_sf'] for r in faltantes), Decimal('0')),
+    }
+
+
+def sincronizar_receitas_faltantes_categoria(
+    empresa,
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+    categoria: Categoria,
+) -> dict:
+    """
+    Reimporta recebimentos do período, importa parcelas faltantes da categoria e corrige baixas.
+    """
+    from dashboard.conta_azul.sync import importar_parcelas_receita_por_ids, importar_receitas
+    from dashboard.conta_azul.varredura_receitas import (
+        aplicar_correcoes_locais_receitas,
+        invalidar_cache_ca_recebidos,
+    )
+
+    invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+    antes = comparar_ca_sf_categoria_periodo(
+        empresa, client, data_de, data_ate, categoria, usar_cache=False,
+    )
+    sync_stats = importar_receitas(
+        empresa,
+        client,
+        data_de=data_de,
+        data_ate=data_ate,
+        por_recebimento=True,
+        somente_recebidos=True,
+    )
+    invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+    meio = comparar_ca_sf_categoria_periodo(
+        empresa, client, data_de, data_ate, categoria, usar_cache=False,
+    )
+    pids = [r['parcela_id'] for r in meio['faltantes'] if r.get('parcela_id')]
+    import_pids = (
+        importar_parcelas_receita_por_ids(
+            empresa, client, pids, data_de=data_de, data_ate=data_ate,
+        )
+        if pids
+        else {}
+    )
+    invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+    ca_titulos = _titulos_ca_recebidos(
+        empresa, client, data_de, data_ate, usar_cache=False, enriquecer_detalhe_todos=False,
+    )
+    locais = aplicar_correcoes_locais_receitas(
+        empresa, data_de, data_ate, ca_titulos=ca_titulos or None,
+    )
+    depois = comparar_ca_sf_categoria_periodo(
+        empresa, client, data_de, data_ate, categoria, usar_cache=False,
+    )
+    return {
+        'antes': antes,
+        'meio': meio,
+        'depois': depois,
+        'import_periodo': sync_stats,
+        'import_parcelas': import_pids,
+        'locais': locais,
+        'pids': pids,
+    }
 
 
 def importar_receitas_ca_sem_fluxo_periodo(
