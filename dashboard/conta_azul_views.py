@@ -29,6 +29,7 @@ from dashboard.services.montar_visao_geral import REGIMES, montar_visao_geral, v
 from dashboard.conta_azul.client import ContaAzulAPIError, ContaAzulClient
 from dashboard.conta_azul.conferencia_grupos import conferir_grupos_mes
 from dashboard.conta_azul.conferencia_receitas import (
+    _titulos_ca_recebidos,
     alinhar_baixas_fluxo_car_ca,
     conferir_convenios_grupo_mes,
     conferir_receitas_mes,
@@ -708,19 +709,38 @@ def conta_azul_conferencia_receitas(request, pk):
     convenios = None
     erro_api = ''
     if config.tem_refresh_token():
+        ca_titulos: dict | None = None
+        erro_ca = ''
         try:
-            conferencia = conferir_receitas_mes(empresa, data_de=data_de, data_ate=data_ate)
-            if detalhe_convenios:
-                convenios = conferir_convenios_grupo_mes(
-                    empresa,
-                    data_de=data_de,
-                    data_ate=data_ate,
-                    grupo_prefixo='3.01',
-                )
+            client = ContaAzulClient.para_empresa(empresa)
+            ca_titulos = _titulos_ca_recebidos(empresa, client, data_de, data_ate)
         except ContaAzulAPIError as exc:
-            erro_api = str(exc)
+            erro_ca = str(exc)
+            erro_api = erro_ca
+        conferencia = conferir_receitas_mes(
+            empresa,
+            data_de=data_de,
+            data_ate=data_ate,
+            ca_titulos=ca_titulos if ca_titulos is not None else {},
+            erro_ca=erro_ca or None,
+        )
+        if detalhe_convenios and ca_titulos is not None:
+            convenios = conferir_convenios_grupo_mes(
+                empresa,
+                data_de=data_de,
+                data_ate=data_ate,
+                grupo_prefixo='3.01',
+                ca_titulos=ca_titulos,
+            )
     else:
         erro_api = 'Conta Azul não conectada.'
+        conferencia = conferir_receitas_mes(
+            empresa,
+            data_de=data_de,
+            data_ate=data_ate,
+            ca_titulos={},
+            erro_ca='Conta Azul não conectada.',
+        )
 
     ano_atalhos = data_de.year
     meses_atalhos = []

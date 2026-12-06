@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date
 from typing import Any
 
@@ -69,15 +70,24 @@ class ContaAzulClient:
         return self.creds.access_token
 
     def _request(self, method: str, path: str, **kwargs) -> Any:
+        timeout = kwargs.pop('timeout', 45)
         token = self._garantir_token()
         url = f'{API_BASE}{path}'
         headers = kwargs.pop('headers', {})
         headers['Authorization'] = f'Bearer {token}'
-        resp = requests.request(method, url, headers=headers, timeout=kwargs.pop('timeout', 45), **kwargs)
-        if resp.status_code == 401:
-            token = self._garantir_token(forcar_renovacao=True)
-            headers['Authorization'] = f'Bearer {token}'
-            resp = requests.request(method, url, headers=headers, timeout=45, **kwargs)
+        resp = None
+        for tentativa in range(6):
+            resp = requests.request(method, url, headers=headers, timeout=timeout, **kwargs)
+            if resp.status_code == 401 and tentativa == 0:
+                token = self._garantir_token(forcar_renovacao=True)
+                headers['Authorization'] = f'Bearer {token}'
+                continue
+            if resp.status_code in (429, 503) and tentativa < 5:
+                espera = min(60, 2 ** tentativa + 1)
+                time.sleep(espera)
+                continue
+            break
+        assert resp is not None
         if resp.status_code >= 400:
             msg = resp.text[:500]
             if resp.status_code == 401 and 'ERP' in msg:
@@ -86,6 +96,12 @@ class ContaAzulClient:
                     'do ERP da empresa (ex.: Medicinarte em app.contaazul.com), não o login do '
                     'portal de desenvolvedor (DEV-Wes). Desconecte, reconecte escolhendo a empresa '
                     'correta e tente sincronizar de novo.'
+                )
+            if resp.status_code == 429:
+                raise ContaAzulAPIError(
+                    f'Conta Azul: limite de requisições por minuto (429). '
+                    f'Aguarde ~1 minuto sem sincronizar e abra esta página de novo. '
+                    f'Detalhe: {msg[:200]}'
                 )
             raise ContaAzulAPIError(f'{method} {path} → {resp.status_code}: {msg}')
         if resp.status_code == 204 or not resp.content:
@@ -100,6 +116,7 @@ class ContaAzulClient:
         params.setdefault('pagina', 1)
         params.setdefault('tamanho_pagina', 100)
         todos: list = []
+        pagina = int(params.get('pagina', 1))
         while True:
             data = self.get(path, params)
             itens = data.get(chave_itens) or data.get('data') or []
@@ -108,7 +125,9 @@ class ContaAzulClient:
             total = data.get('itens_totais') or data.get('total') or len(todos)
             if len(todos) >= int(total) or not itens:
                 break
-            params['pagina'] = int(params.get('pagina', 1)) + 1
+            pagina += 1
+            params['pagina'] = pagina
+            time.sleep(0.12)
         return todos
 
     def buscar_categorias(self, **filtros) -> list:

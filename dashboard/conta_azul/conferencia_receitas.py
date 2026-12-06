@@ -67,13 +67,26 @@ def _categorias_grupo_prefixo(empresa, prefixo: str) -> list[Categoria]:
     ]
 
 
+_CACHE_CA_RECEBIDOS_SEC = 300
+
+
 def _titulos_ca_recebidos(
     empresa,
     client: ContaAzulClient,
     data_de: date,
     data_ate: date,
+    *,
+    usar_cache: bool = True,
 ) -> dict[str, dict]:
     """Parcelas recebidas no período (API — filtro data pagamento/recebimento)."""
+    from django.core.cache import cache
+
+    cache_key = f'ca_recebidos:{empresa.pk}:{data_de}:{data_ate}'
+    if usar_cache:
+        em_cache = cache.get(cache_key)
+        if em_cache is not None:
+            return em_cache
+
     cache_cat = _mapa_categorias_ca(empresa)
     params = _params_busca_receitas(data_de, data_ate, por_recebimento=True)
     itens = client.buscar_receitas(**params)
@@ -93,6 +106,8 @@ def _titulos_ca_recebidos(
             'categoria_nome': cat_nome,
             'desc': (item.get('descricao') or '')[:80],
         }
+    if usar_cache:
+        cache.set(cache_key, mapa, timeout=_CACHE_CA_RECEBIDOS_SEC)
     return mapa
 
 
@@ -185,14 +200,18 @@ def conferir_convenios_grupo_mes(
     data_ate: date,
     grupo_prefixo: str = '3.01',
     client: ContaAzulClient | None = None,
+    ca_titulos: dict[str, dict] | None = None,
 ) -> dict:
     """
     Compara cada categoria folha do grupo (ex.: 3.01 convênios):
     API CA × parcelas SF (fluxo) × totais da planilha por categoria.
     """
-    client = client or ContaAzulClient.para_empresa(empresa)
     mes, ano = data_de.month, data_de.year
-    ca = _titulos_ca_recebidos(empresa, client, data_de, data_ate)
+    if ca_titulos is None:
+        client = client or ContaAzulClient.para_empresa(empresa)
+        ca = _titulos_ca_recebidos(empresa, client, data_de, data_ate)
+    else:
+        ca = ca_titulos
     sf = _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate)
 
     prefixo = grupo_prefixo.strip()
@@ -389,10 +408,21 @@ def conferir_receitas_mes(
     data_de: date,
     data_ate: date,
     client: ContaAzulClient | None = None,
+    ca_titulos: dict[str, dict] | None = None,
+    erro_ca: str | None = None,
 ) -> dict:
     """CA (recebidos) × SF (contribuição ao fluxo no mês), por grupo de categoria."""
-    client = client or ContaAzulClient.para_empresa(empresa)
-    ca = _titulos_ca_recebidos(empresa, client, data_de, data_ate)
+    from dashboard.conta_azul.client import ContaAzulAPIError
+
+    if ca_titulos is None:
+        client = client or ContaAzulClient.para_empresa(empresa)
+        try:
+            ca = _titulos_ca_recebidos(empresa, client, data_de, data_ate)
+        except ContaAzulAPIError as exc:
+            erro_ca = erro_ca or str(exc)
+            ca = {}
+    else:
+        ca = ca_titulos
     sf = _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate)
 
     por_grupo: dict[str, LinhaGrupo] = {}
@@ -502,11 +532,13 @@ def conferir_receitas_mes(
         'diferenca_total': total_ca - total_sf,
         'fluxo_receita_linha': fluxo_receita,
         'fluxo_tipo_r_mapa': fluxo_tipo_r,
-        'dif_ca_fluxo_receita': total_ca - fluxo_receita,
+        'dif_ca_fluxo_receita': (total_ca - fluxo_receita) if ca else None,
         'sf_tipo_r_apenas': sf_so_tipo_r,
         'sf_fora_tipo_r': sf_sem_categoria_r,
         'cars_baixa_desalinhada': baixa_desalinhada,
         'impacto_baixa_unica': impacto_baixa,
+        'erro_ca': erro_ca,
+        'ca_ok': bool(ca) and not erro_ca,
         'data_de': data_de,
         'data_ate': data_ate,
     }
