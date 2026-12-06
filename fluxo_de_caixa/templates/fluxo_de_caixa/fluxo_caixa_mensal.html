@@ -41,14 +41,6 @@
                                 <i class="fas fa-eye-slash"></i> <span class="fluxo-btn-label">Só despesas</span>
                             </button>
                         </div>
-                        <div class="btn-group btn-group-sm" role="group" id="fluxoGrupoView" aria-label="Sintético ou analítico">
-                            <button type="button" class="btn btn-outline-secondary active" data-modo-grupo="analitico" title="Mostrar categorias detalhadas">
-                                <i class="fas fa-list"></i> <span class="fluxo-btn-label">Analítico</span>
-                            </button>
-                            <button type="button" class="btn btn-outline-secondary" data-modo-grupo="sintetico" title="Apenas totais por grupo">
-                                <i class="fas fa-compress-alt"></i> <span class="fluxo-btn-label">Sintético</span>
-                            </button>
-                        </div>
                         <div class="btn-group btn-group-sm d-none d-md-inline-flex" role="group" id="fluxoGrupoExpand">
                             <button type="button" class="btn btn-outline-secondary btn-sm" id="fluxoExpandirGrupos" title="Expandir todos os grupos">
                                 <i class="fas fa-plus-square"></i>
@@ -231,8 +223,6 @@
   line-height: 1;
   pointer-events: none;
 }
-.fluxo-view-sintetico tr.fluxo-linha-item { display: none; }
-.fluxo-view-sintetico .fluxo-grupo-toggle { visibility: hidden; pointer-events: none; }
 tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
 .fluxo-ocultar-receitas tr.bloco-receita,
 .fluxo-ocultar-receitas tr.bloco-estorno { display: none; }
@@ -380,7 +370,6 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
   var table = document.getElementById('tabelaFluxoPlanilha');
   if (!table) return;
   var ano = {{ ano }};
-  var LS_MODO = 'fluxo-planilha-modo-' + ano;
   var LS_FECHADOS = 'fluxo-planilha-grupos-fechados-' + ano;
   var LS_SO_DESP = 'fluxo-planilha-so-despesas-' + ano;
 
@@ -528,7 +517,6 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
   }
 
   function toggleGrupo(key) {
-    if (table.classList.contains('fluxo-view-sintetico')) return;
     var header = table.querySelector('tr.fluxo-linha-grupo[data-grupo-key="' + CSS.escape(key) + '"]');
     if (!header) return;
     setGrupoAberto(key, header.dataset.grupoAberto === '0');
@@ -550,40 +538,20 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
   var retrair = document.getElementById('fluxoRetrairGrupos');
   if (expandir) {
     expandir.addEventListener('click', function () {
-      table.classList.remove('fluxo-view-sintetico');
-      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
-        b.classList.toggle('active', b.dataset.modoGrupo === 'analitico');
-      });
       table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (h) {
         setGrupoAberto(h.dataset.grupoKey, true);
       });
       saveFechados();
-      try { localStorage.setItem(LS_MODO, 'analitico'); } catch (e) {}
     });
   }
   if (retrair) {
     retrair.addEventListener('click', function () {
-      table.classList.remove('fluxo-view-sintetico');
-      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
-        b.classList.toggle('active', b.dataset.modoGrupo === 'analitico');
-      });
       table.querySelectorAll('tr.fluxo-linha-grupo[data-grupo-key]').forEach(function (h) {
         setGrupoAberto(h.dataset.grupoKey, false);
       });
       saveFechados();
     });
   }
-
-  document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var modo = btn.dataset.modoGrupo;
-      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
-        b.classList.toggle('active', b === btn);
-      });
-      table.classList.toggle('fluxo-view-sintetico', modo === 'sintetico');
-      try { localStorage.setItem(LS_MODO, modo); } catch (e) {}
-    });
-  });
 
   var btnSoDesp = document.getElementById('fluxoSomenteDespesas');
   if (btnSoDesp) {
@@ -595,14 +563,6 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
     } catch (e) {}
   }
 
-  try {
-    if (localStorage.getItem(LS_MODO) === 'sintetico') {
-      table.classList.add('fluxo-view-sintetico');
-      document.querySelectorAll('#fluxoGrupoView [data-modo-grupo]').forEach(function (b) {
-        b.classList.toggle('active', b.dataset.modoGrupo === 'sintetico');
-      });
-    }
-  } catch (e) {}
   restaurarFechados();
 })();
 </script>
