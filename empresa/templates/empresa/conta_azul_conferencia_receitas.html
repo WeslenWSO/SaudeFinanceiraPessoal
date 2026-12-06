@@ -140,6 +140,67 @@
     </div>
   </div>
 
+  {% if conferencia.ca_ok and conferencia.ca_sem_fluxo %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span>No Conta Azul (recebido no mês), sem entrada no fluxo SF — tipo R</span>
+      <span class="small text-muted">
+        {{ conferencia.n_ca_sem_fluxo }} título(s) · R$ {{ conferencia.total_ca_sem_fluxo|floatformat:2 }}
+      </span>
+    </div>
+    <p class="small text-muted px-3 pt-2 mb-0">
+      <strong>Data CA</strong> = recebimento no período (API). Se existir título no SF, mostra
+      <strong>data no CAR</strong> e <strong>dias das baixas</strong>.
+    </p>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 align-middle">
+        <thead class="table-light">
+          <tr>
+            <th>Data CA</th>
+            <th class="text-end">Valor CA</th>
+            <th>Descrição / categoria</th>
+            <th>Situação no SF</th>
+            <th>Data no SF</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in conferencia.ca_sem_fluxo %}
+          <tr>
+            <td class="text-nowrap">
+              {% if r.data_ca %}{{ r.data_ca|date:"d/m/Y" }}{% else %}<span class="text-muted">—</span>{% endif %}
+            </td>
+            <td class="text-end fw-semibold">R$ {{ r.valor_ca|floatformat:2 }}</td>
+            <td>
+              <span class="d-block">{{ r.descricao|truncatechars:70 }}</span>
+              <span class="small text-muted">{{ r.categoria_nome|truncatechars:50 }}</span>
+            </td>
+            <td class="small">{{ r.situacao_sf }}</td>
+            <td class="small text-nowrap">
+              {% if r.car_id %}
+              {% if r.data_sf_car %}CAR {{ r.data_sf_car|date:"d/m/Y" }}{% endif %}
+              {% if r.datas_baixa_sf %}
+              <span class="text-muted d-block">Baixa{% if r.datas_baixa_sf|length > 1 %}s{% endif %}:
+                {% for d in r.datas_baixa_sf %}{{ d|date:"d/m/Y" }}{% if not forloop.last %}, {% endif %}{% endfor %}
+              </span>
+              {% elif not r.data_sf_car %}
+              —
+              {% endif %}
+              {% else %}
+              <span class="text-danger">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% elif conferencia.ca_ok and conferencia.n_ca_sem_fluxo == 0 %}
+  <div class="alert alert-success small mb-3">
+    Nenhum recebimento tipo R no Conta Azul ficou de fora do fluxo SF neste período.
+  </div>
+  {% endif %}
+
   {% if detalhe_convenios and convenios %}
   <div class="card shadow-sm mb-3">
     <div class="card-header">3.01 — por convênio (CA × fluxo)</div>

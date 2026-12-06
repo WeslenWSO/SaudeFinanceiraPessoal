@@ -21,6 +21,7 @@ from dashboard.conta_azul.conferencia_grupos import (
     _rotulo_grupo,
 )
 from dashboard.conta_azul.sync import (
+    _data_pagamento_item,
     _item_financeiro_pago,
     _params_busca_receitas,
     _valor_pago_item,
@@ -113,6 +114,7 @@ def _titulos_ca_recebidos(
             'categoria_nome': cat_nome,
             'categoria_tipo': getattr(cat_obj, 'tipo', '') if cat_obj else '',
             'desc': (item.get('descricao') or '')[:80],
+            'data_recebimento': _data_pagamento_item(item, data_de),
         }
     if usar_cache:
         cache.set(cache_key, mapa, timeout=_CACHE_CA_RECEBIDOS_SEC)
@@ -306,6 +308,88 @@ def _total_fluxo_tipo_r_mes(empresa, ano: int, mes: int) -> Decimal:
     return serie[0] if serie else Decimal('0')
 
 
+def listar_ca_sem_contribuicao_fluxo_mes(
+    empresa,
+    data_de: date,
+    data_ate: date,
+    ca: dict[str, dict],
+    sf: dict[str, dict],
+) -> list[dict]:
+    """
+    Títulos recebidos no CA no período (tipo R) que não entram no fluxo SF do mês.
+    Se existir CAR local, informa datas no SF (CAR e baixas).
+    """
+    pids = [
+        pid
+        for pid, info in ca.items()
+        if info.get('categoria_tipo') == 'R' and pid not in sf
+    ]
+    if not pids:
+        return []
+
+    cars = {
+        (c.conta_azul_parcela_id or '').strip(): c
+        for c in ContaAReceber.objects.filter(
+            empresa=empresa,
+            conta_azul_parcela_id__in=pids,
+        )
+        .exclude(status='cancelado')
+        .select_related('categoria')
+        .prefetch_related('baixas')
+    }
+
+    linhas: list[dict] = []
+    for pid in pids:
+        info = ca[pid]
+        car = cars.get(pid)
+        data_ca = info.get('data_recebimento')
+        situacao = 'Não importado no SF'
+        data_sf_car = None
+        datas_baixa_sf: list[date] = []
+        car_id = None
+
+        if car:
+            car_id = car.pk
+            data_sf_car = car.data_recebimento
+            baixas = list(car.baixas.all())
+            datas_baixa_sf = sorted(
+                {b.data_recebimento for b in baixas if b.data_recebimento}
+            )
+            soma_mes = sum(
+                (b.valor_recebido or Decimal('0'))
+                for b in baixas
+                if b.data_recebimento and data_de <= b.data_recebimento <= data_ate
+            )
+            if not baixas:
+                situacao = 'CAR no SF, sem baixa'
+            elif soma_mes <= 0:
+                situacao = 'CAR no SF, baixa em outro mês'
+            else:
+                situacao = 'CAR no SF, não entrou no mapa do fluxo'
+
+        linhas.append({
+            'parcela_id': pid,
+            'valor_ca': info['valor'],
+            'descricao': info.get('desc') or '',
+            'grupo': info.get('grupo') or '',
+            'categoria_nome': info.get('categoria_nome') or '',
+            'data_ca': data_ca,
+            'situacao_sf': situacao,
+            'car_id': car_id,
+            'data_sf_car': data_sf_car,
+            'datas_baixa_sf': datas_baixa_sf,
+        })
+
+    linhas.sort(
+        key=lambda r: (
+            r['data_ca'] or date.min,
+            -r['valor_ca'],
+        ),
+        reverse=True,
+    )
+    return linhas
+
+
 def listar_cars_baixa_desalinhada_recebimento(
     empresa,
     data_de: date,
@@ -493,6 +577,12 @@ def conferir_receitas_mes(
 
     baixa_desalinhada = listar_cars_baixa_desalinhada_recebimento(empresa, data_de, data_ate)
     impacto_baixa = sum(r['valor_car'] for r in baixa_desalinhada if r['n_baixas'] == 1)
+    ca_sem_fluxo = (
+        listar_ca_sem_contribuicao_fluxo_mes(empresa, data_de, data_ate, ca, sf)
+        if ca
+        else []
+    )
+    total_ca_sem_fluxo = sum(r['valor_ca'] for r in ca_sem_fluxo)
 
     fluxo_por_grupo = _fluxo_valores_grupo_receita(empresa, ano, mes)
     mapa_grupo_ca: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
@@ -553,6 +643,9 @@ def conferir_receitas_mes(
         'sf_fora_tipo_r': sf_sem_categoria_r,
         'cars_baixa_desalinhada': baixa_desalinhada,
         'impacto_baixa_unica': impacto_baixa,
+        'ca_sem_fluxo': ca_sem_fluxo,
+        'total_ca_sem_fluxo': total_ca_sem_fluxo,
+        'n_ca_sem_fluxo': len(ca_sem_fluxo),
         'erro_ca': erro_ca,
         'ca_ok': bool(ca) and not erro_ca,
         'data_de': data_de,
