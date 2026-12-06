@@ -188,6 +188,73 @@ def _janela_vencimento_busca_por_competencia_mes(
     return venc_de, venc_ate
 
 
+def _janela_vencimento_recebimento_antecipado(
+    data_de: date,
+    data_ate: date,
+) -> tuple[date, date]:
+    """Vencimento/competência logo após o mês — título quitado antes do vencimento."""
+    if data_ate < data_de:
+        data_de, data_ate = data_ate, data_de
+    venc_de = data_de
+    venc_ate = min(
+        data_ate + timedelta(days=180),
+        data_de + timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1),
+    )
+    return venc_de, venc_ate
+
+
+def _data_vencimento_ou_competencia_item(item: dict) -> date | None:
+    return (
+        _parse_data(item.get('data_vencimento'))
+        or _parse_data(item.get('data_competencia'))
+        or _parse_data(item.get('data_emissao'))
+    )
+
+
+def _data_recebimento_resumo_item(item: dict) -> date | None:
+    dt = _parse_data(
+        item.get('data_pagamento') or item.get('data_baixa') or item.get('data_recebimento')
+    )
+    if dt:
+        return dt
+    return _data_pagamento_de_baixas(item)
+
+
+def _recebimento_antecipado_em_relacao_vencimento(item: dict) -> bool:
+    """Recebido antes do vencimento/competência (comum em cartão/PIX antecipado)."""
+    data_pg = _data_recebimento_resumo_item(item)
+    venc = _data_vencimento_ou_competencia_item(item)
+    if not data_pg or not venc:
+        return False
+    return data_pg < venc
+
+
+def _recebimento_antecipado_no_periodo(
+    item: dict,
+    data_de: date,
+    data_ate: date,
+) -> bool:
+    data_pg = _data_recebimento_resumo_item(item)
+    if not data_pg or not (data_de <= data_pg <= data_ate):
+        return False
+    return _recebimento_antecipado_em_relacao_vencimento(item)
+
+
+def _precisa_detalhe_parcela_recebimento_antecipado(
+    item: dict,
+    data_de: date,
+    data_ate: date,
+) -> bool:
+    """Busca GET quando a listagem não traz baixa mas o recebimento é antes do vencimento."""
+    if _recebimento_antecipado_no_periodo(item, data_de, data_ate):
+        return True
+    venc = _data_vencimento_ou_competencia_item(item)
+    if venc and data_de <= venc <= data_ate + timedelta(days=180):
+        if _item_financeiro_pago(item) and _precisa_detalhe_parcela_data_pagamento(item):
+            return True
+    return False
+
+
 def buscar_receitas_recebidas_periodo(
     client: ContaAzulClient,
     data_de: date,
@@ -225,6 +292,28 @@ def buscar_receitas_recebidas_periodo(
     for item in client.buscar_receitas(**params_antecip):
         pid = str(item.get('id') or item.get('id_parcela') or '').strip()
         if pid:
+            por_id[pid] = item
+
+    # A API às veis não cruza data_pagamento com vencimento futuro: busca só por vencimento
+    # no mesmo mês (+ margem) e filtra recebimento no período localmente.
+    venc_de, venc_ate = _janela_vencimento_recebimento_antecipado(data_de, data_ate)
+    params_s_venc = {
+        'data_vencimento_de': venc_de.isoformat(),
+        'data_vencimento_ate': venc_ate.isoformat(),
+        'pagina': 1,
+        'tamanho_pagina': 100,
+    }
+    for item in client.buscar_receitas(**params_s_venc):
+        pid = str(item.get('id') or item.get('id_parcela') or '').strip()
+        if not pid or pid in por_id:
+            continue
+        if not _item_financeiro_pago(item):
+            continue
+        data_pg = _data_recebimento_item(item)
+        if data_pg and data_de <= data_pg <= data_ate:
+            por_id[pid] = item
+            continue
+        if _recebimento_antecipado_no_periodo(item, data_de, data_ate):
             por_id[pid] = item
 
     return list(por_id.values())
@@ -554,8 +643,15 @@ def _item_receita_pago(item: dict) -> bool:
         return False
 
 
-def _precisa_detalhe_parcela(item: dict) -> bool:
+def _precisa_detalhe_parcela(
+    item: dict,
+    *,
+    data_de: date | None = None,
+    data_ate: date | None = None,
+) -> bool:
     """Detalhe para obter data de recebimento (dinheiro/sem NSU) e baixas."""
+    if data_de and data_ate and _precisa_detalhe_parcela_recebimento_antecipado(item, data_de, data_ate):
+        return True
     if not _item_financeiro_pago(item):
         return False
     if _precisa_detalhe_parcela_data_pagamento(item):
@@ -1551,7 +1647,7 @@ def _importar_receitas_itens(
         itens = sorted(
             itens,
             key=lambda it: (
-                0 if _precisa_detalhe_parcela(it) else 1,
+                0 if _precisa_detalhe_parcela(it, data_de=data_de, data_ate=data_ate) else 1,
                 0 if not _documento_receita_item(it) else 1,
             ),
         )
@@ -1572,7 +1668,7 @@ def _importar_receitas_itens(
             stats['criados'] += 1
             continue
         item = _aplicar_campos_da_descricao(item)
-        if _precisa_detalhe_parcela(item):
+        if _precisa_detalhe_parcela(item, data_de=data_de, data_ate=data_ate):
             if parcela_id not in cache_parcelas:
                 if chamadas_detalhe < limite_detalhe:
                     chamadas_detalhe += 1
@@ -1591,6 +1687,18 @@ def _importar_receitas_itens(
             item = _enriquecer_item_receita(client, item, cache_parcelas)
             status_local = _map_status_receita(item)
             data_pg = _data_recebimento_item(item)
+        if somente_recebidos and status_local != 'pago':
+            if _precisa_detalhe_parcela_recebimento_antecipado(
+                item, data_de, data_ate,
+            ) or _recebimento_antecipado_no_periodo(item, data_de, data_ate):
+                if chamadas_detalhe < limite_detalhe:
+                    if parcela_id not in cache_parcelas:
+                        chamadas_detalhe += 1
+                        if chamadas_detalhe % 40 == 0:
+                            _renovar_conexao_db()
+                    item = _enriquecer_item_receita(client, item, cache_parcelas)
+                    status_local = _map_status_receita(item)
+                    data_pg = _data_recebimento_item(item)
         if somente_recebidos and status_local != 'pago':
             stats['ignorados_nao_recebidos'] += 1
             continue

@@ -143,6 +143,7 @@ def _titulos_ca_recebidos(
     from dashboard.conta_azul.sync import (
         _enriquecer_item_receita,
         _precisa_detalhe_parcela_data_pagamento,
+        _precisa_detalhe_parcela_recebimento_antecipado,
         buscar_receitas_recebidas_periodo,
     )
 
@@ -156,7 +157,10 @@ def _titulos_ca_recebidos(
         pid = str(item.get('id') or item.get('id_parcela') or '').strip()
         if not pid or not _item_financeiro_pago(item):
             continue
-        if _precisa_detalhe_parcela_data_pagamento(item) and detalhes_buscados < limite_detalhe:
+        if detalhes_buscados < limite_detalhe and (
+            _precisa_detalhe_parcela_data_pagamento(item)
+            or _precisa_detalhe_parcela_recebimento_antecipado(item, data_de, data_ate)
+        ):
             item = _enriquecer_item_receita(client, item, cache_parcelas)
             detalhes_buscados += 1
         v = _valor_pago_item(item)
