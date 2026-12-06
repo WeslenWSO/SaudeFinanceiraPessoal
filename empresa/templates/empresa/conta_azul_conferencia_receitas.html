@@ -62,9 +62,12 @@
           <div class="text-muted small">Conta Azul — recebidos (categoria <strong>R</strong>, data recebimento)</div>
           {% if conferencia.ca_ok %}
           <div class="fs-4 fw-bold text-success">R$ {{ conferencia.total_ca_tipo_r|floatformat:2 }}</div>
-          {% if conferencia.total_ca_fora_tipo_r %}
-          <div class="small text-muted">+ R$ {{ conferencia.total_ca_fora_tipo_r|floatformat:2 }} fora do tipo R (não entra no fluxo RECEITA)</div>
-          {% endif %}
+          <div class="small text-muted mt-1">
+            Todos recebidos no mês (API): <strong>R$ {{ conferencia.total_ca|floatformat:2 }}</strong>
+            {% if conferencia.total_ca_fora_tipo_r %}
+            · fora tipo R: R$ {{ conferencia.total_ca_fora_tipo_r|floatformat:2 }}
+            {% endif %}
+          </div>
           {% else %}
           <div class="fs-5 text-muted">— (API indisponível)</div>
           {% endif %}
@@ -88,6 +91,61 @@
       </div>
     </div>
   </div>
+
+  {% if conferencia.ca_ok %}
+  <div class="card shadow-sm mb-3 border-start border-info border-4">
+    <div class="card-body small">
+      <div class="fw-semibold mb-2">Decomposição das diferenças (janeiro / período filtrado)</div>
+      <table class="table table-sm table-borderless mb-0">
+        <tbody>
+          <tr>
+            <td>Relatório CA «Realizado» (referência manual)</td>
+            <td class="text-end text-muted">compare com <strong>R$ {{ conferencia.total_ca|floatformat:2 }}</strong> (todos) ou tipo R abaixo</td>
+          </tr>
+          <tr>
+            <td>CA tipo <strong>R</strong> (API, data recebimento)</td>
+            <td class="text-end fw-semibold">R$ {{ conferencia.total_ca_tipo_r|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td>SF — parcelas no fluxo (tipo R)</td>
+            <td class="text-end">R$ {{ conferencia.sf_tipo_r_apenas|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td>SF — linha RECEITA do fluxo</td>
+            <td class="text-end">R$ {{ conferencia.fluxo_receita_linha|floatformat:2 }}</td>
+          </tr>
+          <tr class="border-top">
+            <td>CA tipo R − SF parcelas</td>
+            <td class="text-end {% if conferencia.dif_ca_tipo_r_vs_sf_parcelas %}text-danger fw-bold{% endif %}">
+              R$ {{ conferencia.dif_ca_tipo_r_vs_sf_parcelas|floatformat:2 }}
+            </td>
+          </tr>
+          <tr>
+            <td class="ps-3 text-muted">↳ CA sem entrada no fluxo ({{ conferencia.n_ca_sem_fluxo }} tít.)</td>
+            <td class="text-end text-muted">≈ R$ {{ conferencia.impacto_ca_sem_fluxo_tipo_r|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td class="ps-3 text-muted">↳ mesmo título, valor diferente</td>
+            <td class="text-end text-muted">≈ R$ {{ conferencia.impacto_valor_divergente|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td>CA tipo R − linha RECEITA</td>
+            <td class="text-end">R$ {{ conferencia.dif_ca_fluxo_receita|floatformat:2 }}</td>
+          </tr>
+          <tr>
+            <td>SF parcelas − linha RECEITA</td>
+            <td class="text-end">R$ {{ conferencia.dif_sf_parcelas_vs_fluxo|floatformat:2 }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="text-muted mb-0 mt-2">
+        Se o CA no sistema (~R$ {{ conferencia.total_ca|floatformat:2 }}) ficar abaixo do relatório (~R$ 544.544,07),
+        costuma faltar parcela com <strong>vencimento após o mês</strong> recebida no mês — a busca na API foi ajustada.
+        Clique <strong>Comparar</strong> de novo (cache 5 min).
+      </p>
+    </div>
+  </div>
+  {% endif %}
 
   {% if conferencia.cars_baixa_desalinhada %}
   <div class="alert alert-warning small">

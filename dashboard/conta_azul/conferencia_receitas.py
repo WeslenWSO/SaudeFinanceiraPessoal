@@ -99,6 +99,9 @@ def _titulos_ca_recebidos(
         v = _valor_pago_item(item)
         if v <= 0:
             continue
+        data_pg = _data_pagamento_item(item, data_de)
+        if data_pg is not None and not (data_de <= data_pg <= data_ate):
+            continue
         grupo = _grupo_do_item_ca(empresa, item, cache_cat)
         cat_nome = _categoria_nome_item_ca(empresa, item, cache_cat)
         cat_obj = None
@@ -114,7 +117,7 @@ def _titulos_ca_recebidos(
             'categoria_nome': cat_nome,
             'categoria_tipo': getattr(cat_obj, 'tipo', '') if cat_obj else '',
             'desc': (item.get('descricao') or '')[:80],
-            'data_recebimento': _data_pagamento_item(item, data_de),
+            'data_recebimento': data_pg,
         }
     if usar_cache:
         cache.set(cache_key, mapa, timeout=_CACHE_CA_RECEBIDOS_SEC)
@@ -587,6 +590,12 @@ def conferir_receitas_mes(
         else []
     )
     total_ca_sem_fluxo = sum(r['valor_ca'] for r in ca_sem_fluxo)
+    valor_dif_parcelas = sum(
+        abs(ca[pid]['valor'] - sf[pid]['valor'])
+        for pid in set(ca.keys()) & set(sf.keys())
+        if ca[pid].get('categoria_tipo') == 'R'
+        and abs(ca[pid]['valor'] - sf[pid]['valor']) > Decimal('0.01')
+    )
 
     fluxo_por_grupo = _fluxo_valores_grupo_receita(empresa, ano, mes)
     mapa_grupo_ca: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
@@ -657,6 +666,14 @@ def conferir_receitas_mes(
         'ca_sem_fluxo': ca_sem_fluxo,
         'total_ca_sem_fluxo': total_ca_sem_fluxo,
         'n_ca_sem_fluxo': len(ca_sem_fluxo),
+        'n_titulos_ca': len(ca),
+        'n_titulos_ca_tipo_r': sum(
+            1 for x in ca.values() if x.get('categoria_tipo') == 'R'
+        ),
+        'dif_ca_tipo_r_vs_sf_parcelas': total_ca_tipo_r - sf_so_tipo_r,
+        'dif_sf_parcelas_vs_fluxo': sf_so_tipo_r - fluxo_receita,
+        'impacto_ca_sem_fluxo_tipo_r': total_ca_sem_fluxo,
+        'impacto_valor_divergente': valor_dif_parcelas,
         'erro_ca': erro_ca,
         'ca_ok': bool(ca) and not erro_ca,
         'data_de': data_de,

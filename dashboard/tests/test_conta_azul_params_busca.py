@@ -16,7 +16,7 @@ class ContaAzulParamsBuscaTest(SimpleTestCase):
         venc_de, venc_ate = _janela_vencimento_busca_com_pagamento(de, ate)
         dias = (venc_ate - venc_de).days + 1
         self.assertLessEqual(dias, MAX_DIAS_JANELA_VENCIMENTO_CA_API)
-        self.assertEqual(venc_ate, ate)
+        self.assertGreaterEqual(venc_ate, ate)
 
     def test_despesas_por_pagamento_nao_usa_janela_de_6_anos(self):
         de, ate = date(2026, 1, 1), date(2026, 1, 31)

@@ -95,10 +95,14 @@ def _janela_vencimento_busca_com_pagamento(data_de: date, data_ate: date) -> tup
     """
     Intervalo de vencimento aceito pela API quando se filtra por data de pagamento/recebimento
     (máximo 365 dias — erro 400 se extrapolar).
+
+    Estende o vencimento para depois do mês para não perder títulos recebidos no período
+    com vencimento futuro (ex.: recebido em jan, vencimento em fev).
     """
     if data_ate < data_de:
         data_de, data_ate = data_ate, data_de
-    venc_ate = data_ate
+    margem_futura = timedelta(days=330)
+    venc_ate = data_ate + margem_futura
     venc_de = venc_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
     return venc_de, venc_ate
 
