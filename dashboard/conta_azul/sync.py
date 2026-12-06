@@ -322,7 +322,12 @@ def _item_financeiro_pago(item: dict) -> bool:
     return False
 
 
-def _data_pagamento_item(item: dict, fallback: date) -> date | None:
+def _data_pagamento_item(
+    item: dict,
+    fallback: date,
+    *,
+    so_recebimento_real: bool = False,
+) -> date | None:
     dt = _parse_data(
         item.get('data_pagamento') or item.get('data_baixa') or item.get('data_recebimento')
     )
@@ -331,15 +336,20 @@ def _data_pagamento_item(item: dict, fallback: date) -> date | None:
     dt = _data_pagamento_de_baixas(item)
     if dt:
         return dt
+    if so_recebimento_real:
+        return None
     if _item_financeiro_pago(item):
-        # Vencimento antes de competência: CA costuma omitir data_pagamento na busca
-        # e competência (= emissão) não é a data do pagamento.
         return (
             _parse_data(item.get('data_vencimento'))
             or _parse_data(item.get('data_competencia'))
             or fallback
         )
     return None
+
+
+def _data_recebimento_item(item: dict) -> date | None:
+    """Regime de caixa: só data de recebimento/baixa (nunca vencimento ou competência)."""
+    return _data_pagamento_item(item, date.today(), so_recebimento_real=True)
 
 
 def _parse_decimal(valor) -> Decimal:
@@ -455,7 +465,11 @@ def _item_receita_pago(item: dict) -> bool:
 
 
 def _precisa_detalhe_parcela(item: dict) -> bool:
-    """Busca detalhe só para NSU em títulos já pagos (forma de pagamento vem da categoria/descrição)."""
+    """Detalhe para obter data de recebimento (dinheiro/sem NSU) e baixas."""
+    if not _item_financeiro_pago(item):
+        return False
+    if _precisa_detalhe_parcela_data_pagamento(item):
+        return True
     return _item_receita_pago(item) and not _nsu_receita_item(item)
 
 
@@ -580,6 +594,11 @@ def _documento_receita_item(item: dict) -> str:
     doc = _numero_fatura_item(item)
     if doc:
         return doc[:50]
+    desc = str(item.get('descricao') or item.get('observacao') or '')
+    for rx in (_RE_DESC_NFSE, _RE_DESC_NFE, _RE_DESC_NF):
+        m = rx.search(desc)
+        if m:
+            return m.group(1)[:50]
     doc = _numero_venda_item(item)
     if doc:
         return doc[:50]
@@ -1254,6 +1273,29 @@ def _params_busca_receitas(
     return params
 
 
+def _garantir_baixas_cars_pagos_importados(empresa, cars: list) -> int:
+    """Cria baixa única quando o CAR está pago mas só tinha data no cadastro (ex.: dinheiro)."""
+    from contasareceber.models import BaixaContaAReceber
+
+    n = 0
+    for car in cars:
+        if car.status not in ('pago', 'cartao'):
+            continue
+        if not car.data_recebimento:
+            continue
+        if car.baixas.exists():
+            continue
+        BaixaContaAReceber.objects.create(
+            conta_a_receber=car,
+            empresa=empresa,
+            data_recebimento=car.data_recebimento,
+            valor_recebido=car.valor_recebido or car.valor_a_receber or Decimal('0'),
+            tipo_baixa='total',
+        )
+        n += 1
+    return n
+
+
 def importar_receitas(
     empresa,
     client: ContaAzulClient,
@@ -1264,7 +1306,14 @@ def importar_receitas(
     por_recebimento: bool = False,
     somente_recebidos: bool = False,
 ) -> dict:
-    stats = {'criados': 0, 'atualizados': 0, 'erros': 0, 'ignorados_nao_recebidos': 0}
+    stats = {
+        'criados': 0,
+        'atualizados': 0,
+        'erros': 0,
+        'ignorados_nao_recebidos': 0,
+        'ignorados_sem_data_recebimento': 0,
+        'baixas_criadas': 0,
+    }
     try:
         if por_recebimento:
             itens = buscar_receitas_recebidas_periodo(client, data_de, data_ate)
@@ -1307,6 +1356,13 @@ def importar_receitas(
             else:
                 item = _enriquecer_item_receita(client, item, cache_parcelas)
         status_local = _map_status_receita(item)
+        data_pg = _data_recebimento_item(item)
+        if somente_recebidos and status_local == 'pago' and not data_pg:
+            if chamadas_detalhe < limite_detalhe and parcela_id not in cache_parcelas:
+                chamadas_detalhe += 1
+            item = _enriquecer_item_receita(client, item, cache_parcelas)
+            status_local = _map_status_receita(item)
+            data_pg = _data_recebimento_item(item)
         if somente_recebidos and status_local != 'pago':
             stats['ignorados_nao_recebidos'] += 1
             continue
@@ -1316,8 +1372,10 @@ def importar_receitas(
             cat_id = str(cats[0].get('id') or '')
         valor = _parse_decimal(item.get('valor') or item.get('total') or item.get('valor_liquido'))
         valor_pago = _valor_pago_item(item)
-        data_pg = _data_pagamento_item(item, data_de)
         if somente_recebidos and not data_pg:
+            stats['ignorados_sem_data_recebimento'] += 1
+            continue
+        if somente_recebidos and data_pg and not (data_de <= data_pg <= data_ate):
             stats['ignorados_nao_recebidos'] += 1
             continue
         if cat_id not in cache_categorias:
@@ -1397,6 +1455,10 @@ def importar_receitas(
                 stats['atualizados'] += len(atualizar)
         except IntegrityError:
             stats['erros'] += len(preparados)
+        if criar or atualizar:
+            stats['baixas_criadas'] += _garantir_baixas_cars_pagos_importados(
+                empresa, list(existentes.values()) + criar,
+            )
     if not dry_run and (preparados or itens):
         from contasareceber.nf_sync_discriminacao import alinhar_autorizacao_car_com_nf_empresa
 

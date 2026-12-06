@@ -19,7 +19,7 @@ from dashboard.conta_azul.sync import (
     _enriquecer_item_receita,
     _item_financeiro_pago,
     _nsu_receita_item,
-    _params_busca_receitas,
+    buscar_receitas_recebidas_periodo,
     _parse_data,
     _parse_decimal,
 )
@@ -305,9 +305,8 @@ def importar_baixas_receitas_conciliadas_conta_azul(
         if cb and (cb.conta_azul_id or '').strip():
             conta_ca_filtro.add(cb.conta_azul_id.strip())
 
-    params = _params_busca_receitas(data_de, data_ate, por_recebimento=True)
     try:
-        itens = client.buscar_receitas(**params)
+        itens = buscar_receitas_recebidas_periodo(client, data_de, data_ate)
     except Exception as exc:
         return {**stats, 'erro': str(exc)}
 

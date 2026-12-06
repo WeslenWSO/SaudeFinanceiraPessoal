@@ -21,7 +21,7 @@ from dashboard.conta_azul.conferencia_grupos import (
     _rotulo_grupo,
 )
 from dashboard.conta_azul.sync import (
-    _data_pagamento_item,
+    _data_recebimento_item,
     _item_financeiro_pago,
     _valor_pago_item,
 )
@@ -109,7 +109,9 @@ def _titulos_ca_recebidos(
         v = _valor_pago_item(item)
         if v <= 0:
             continue
-        data_pg = _data_pagamento_item(item, data_de)
+        data_pg = _data_recebimento_item(item)
+        if data_pg is not None and not (data_de <= data_pg <= data_ate):
+            continue
         grupo = _grupo_do_item_ca(empresa, item, cache_cat)
         cat_nome = _categoria_nome_item_ca(empresa, item, cache_cat)
         cat_obj = None
