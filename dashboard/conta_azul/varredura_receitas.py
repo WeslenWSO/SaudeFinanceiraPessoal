@@ -18,7 +18,10 @@ from dashboard.conta_azul.conferencia_receitas import (
 from django.db.models import Sum
 
 from dashboard.conta_azul.sync import importar_receitas
-from fluxo_de_caixa.services.receita_regime_caixa import deduplicar_baixas_receita_periodo
+from fluxo_de_caixa.services.receita_regime_caixa import (
+    deduplicar_baixas_receita_periodo,
+    remover_baixas_cars_cancelados_periodo,
+)
 
 
 def contribuicao_fluxo_car_mes(car: ContaAReceber, data_de: date, data_ate: date) -> Decimal:
@@ -233,6 +236,9 @@ def aplicar_correcoes_locais_receitas(
     dry_run: bool = False,
 ) -> dict:
     out = {
+        'cancelados': remover_baixas_cars_cancelados_periodo(
+            empresa, data_de, data_ate, dry_run=dry_run,
+        ),
         'deduplicar': deduplicar_baixas_receita_periodo(
             empresa, data_de, data_ate, dry_run=dry_run,
         ),

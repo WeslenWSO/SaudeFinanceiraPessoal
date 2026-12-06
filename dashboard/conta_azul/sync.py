@@ -1553,8 +1553,14 @@ def importar_receitas(
             stats['baixas_sincronizadas'] = sincronizar_baixas_unicas_com_car(
                 empresa, cars_afetados,
             )
-        from fluxo_de_caixa.services.receita_regime_caixa import deduplicar_baixas_receita_periodo
+        from fluxo_de_caixa.services.receita_regime_caixa import (
+            deduplicar_baixas_receita_periodo,
+            remover_baixas_cars_cancelados_periodo,
+        )
 
+        stats['baixas_canceladas_removidas'] = remover_baixas_cars_cancelados_periodo(
+            empresa, data_de, data_ate,
+        ).get('removidas', 0)
         ded = deduplicar_baixas_receita_periodo(empresa, data_de, data_ate)
         stats['baixas_duplicadas_removidas'] = ded.get('removidas', 0)
     if not dry_run and (preparados or itens):

@@ -341,6 +341,7 @@ def listar_lancamentos_celula_fluxo(
                 data_recebimento__gte=di,
                 data_recebimento__lte=df,
                 conta_a_receber__categoria_id=categoria_id,
+                conta_a_receber__status__in=['pago', 'cartao'],
             )
             .select_related(
                 'conta_banco',

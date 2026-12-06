@@ -101,7 +101,10 @@ def _mapa_receitas_por_categoria_mes(empresa, ano) -> dict[tuple[int, int], Deci
     """
     Regime de caixa: uma contribuição por CAR/mês (baixas idênticas não somam em dobro).
     """
-    from fluxo_de_caixa.services.receita_regime_caixa import contribuicao_receita_car_mes
+    from fluxo_de_caixa.services.receita_regime_caixa import (
+        contribuicao_receita_car_mes,
+        escolher_cars_unicos_por_parcela_ca,
+    )
 
     mapa: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal('0'))
 
@@ -110,6 +113,7 @@ def _mapa_receitas_por_categoria_mes(empresa, ano) -> dict[tuple[int, int], Deci
             empresa=empresa,
             data_recebimento__year=ano,
             conta_a_receber__categoria_id__isnull=False,
+            conta_a_receber__status__in=['pago', 'cartao'],
         ).values_list('conta_a_receber_id', flat=True)
     )
     ids_car_sem_baixa = set(
@@ -128,8 +132,9 @@ def _mapa_receitas_por_categoria_mes(empresa, ano) -> dict[tuple[int, int], Deci
     if not car_ids:
         return mapa
 
-    cars = (
+    cars = escolher_cars_unicos_por_parcela_ca(
         ContaAReceber.objects.filter(pk__in=car_ids, categoria_id__isnull=False)
+        .exclude(status='cancelado')
         .prefetch_related('baixas')
     )
     for car in cars:

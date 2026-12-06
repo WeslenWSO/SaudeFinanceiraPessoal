@@ -10,19 +10,83 @@ from django.db.models import Sum
 
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
 
+_STATUS_CAR_FLUXO_RECEITA = frozenset({'pago', 'cartao'})
+
+
+def _prioridade_car_fluxo(car: ContaAReceber) -> int:
+    if car.status == 'pago':
+        return 2
+    if car.status == 'cartao':
+        return 1
+    return 0
+
+
+def car_entra_fluxo_receita(car: ContaAReceber) -> bool:
+    return car.status in _STATUS_CAR_FLUXO_RECEITA
+
+
+def escolher_cars_unicos_por_parcela_ca(cars) -> list[ContaAReceber]:
+    """Vários CARs locais para a mesma parcela CA — fica o título ativo (não cancelado)."""
+    sem_parcela: list[ContaAReceber] = []
+    por_pid: dict[str, ContaAReceber] = {}
+    for car in cars:
+        if not car_entra_fluxo_receita(car):
+            continue
+        pid = (car.conta_azul_parcela_id or '').strip()
+        if not pid:
+            sem_parcela.append(car)
+            continue
+        atual = por_pid.get(pid)
+        if atual is None or _prioridade_car_fluxo(car) > _prioridade_car_fluxo(atual):
+            por_pid[pid] = car
+        elif (
+            _prioridade_car_fluxo(car) == _prioridade_car_fluxo(atual)
+            and car.pk < atual.pk
+        ):
+            por_pid[pid] = car
+    return sem_parcela + list(por_pid.values())
+
 
 def filtrar_baixas_receita_fluxo(baixas) -> list:
-    """Uma linha por recebimento (CAR + data + valor); elimina espelhamentos na listagem."""
-    seen: set[tuple] = set()
-    unicas: list = []
-    for b in sorted(baixas, key=lambda x: (x.conta_a_receber_id, x.data_recebimento, x.pk)):
+    """
+    Uma linha por recebimento na listagem: ignora cancelados, baixa duplicada no mesmo CAR
+    e título espelhado (mesma parcela CA, data e valor).
+    """
+    candidatos = [b for b in baixas if car_entra_fluxo_receita(b.conta_a_receber)]
+
+    seen_car: set[tuple] = set()
+    por_car: list = []
+    for b in sorted(candidatos, key=lambda x: (x.conta_a_receber_id, x.data_recebimento, x.pk)):
         v = (b.valor_recebido or Decimal('0')).quantize(Decimal('0.01'))
         key = (b.conta_a_receber_id, b.data_recebimento, v)
-        if key in seen:
+        if key in seen_car:
             continue
-        seen.add(key)
-        unicas.append(b)
-    return unicas
+        seen_car.add(key)
+        por_car.append(b)
+
+    melhor_parcela: dict[tuple, object] = {}
+    sem_parcela: list = []
+    for b in por_car:
+        car = b.conta_a_receber
+        pid = (car.conta_azul_parcela_id or '').strip()
+        v = (b.valor_recebido or Decimal('0')).quantize(Decimal('0.01'))
+        if not pid:
+            sem_parcela.append(b)
+            continue
+        key = (pid, b.data_recebimento, v)
+        atual = melhor_parcela.get(key)
+        if atual is None or _prioridade_car_fluxo(car) > _prioridade_car_fluxo(atual.conta_a_receber):
+            melhor_parcela[key] = b
+        elif (
+            _prioridade_car_fluxo(car) == _prioridade_car_fluxo(atual.conta_a_receber)
+            and car.pk < atual.conta_a_receber.pk
+        ):
+            melhor_parcela[key] = b
+
+    return sorted(
+        sem_parcela + list(melhor_parcela.values()),
+        key=lambda x: (x.data_recebimento, x.pk),
+    )
 
 
 def _soma_baixas_sem_duplicatas_identicas(baixas) -> Decimal:
@@ -48,6 +112,8 @@ def contribuicao_receita_car_mes(
     mes: int,
 ) -> Decimal:
     """Valor que o CAR contribui na categoria/mês (igual à planilha de fluxo)."""
+    if not car_entra_fluxo_receita(car):
+        return Decimal('0')
     ultimo = monthrange(ano, mes)[1]
     data_de = date(ano, mes, 1)
     data_ate = date(ano, mes, ultimo)
@@ -71,6 +137,8 @@ def contribuicao_receita_car_periodo(
     data_ate: date,
 ) -> Decimal:
     """Mesma regra da planilha, para um intervalo arbitrário (conferência/varredura)."""
+    if not car_entra_fluxo_receita(car):
+        return Decimal('0')
     baixas = list(
         car.baixas.filter(
             data_recebimento__gte=data_de,
@@ -143,3 +211,23 @@ def deduplicar_baixas_receita_periodo(
         BaixaContaAReceber.atualizar_totais_na_conta(car)
         stats['removidas'] += len(remover)
     return stats
+
+
+def remover_baixas_cars_cancelados_periodo(
+    empresa,
+    data_de: date,
+    data_ate: date,
+    *,
+    dry_run: bool = False,
+) -> dict:
+    """Baixas de títulos cancelados não entram no fluxo — remove do cadastro local."""
+    qs = BaixaContaAReceber.objects.filter(
+        empresa=empresa,
+        conta_a_receber__status='cancelado',
+        data_recebimento__gte=data_de,
+        data_recebimento__lte=data_ate,
+    )
+    n = qs.count()
+    if n and not dry_run:
+        qs.delete()
+    return {'removidas': n}
