@@ -738,9 +738,11 @@ def conta_azul_conferencia_receitas(request, pk):
                     rc = loc.get('reconciliar') or {}
                     co = loc.get('consolidar') or {}
                     eq = loc.get('equalizar') or {}
+                    dd = loc.get('deduplicar') or {}
                     messages.success(
                         request,
-                        f'Correções: {eq.get("ajustados", 0)} equalizado(s) com CA, '
+                        f'Correções: {dd.get("removidas", 0)} baixa(s) duplicada(s), '
+                        f'{eq.get("ajustados", 0)} equalizado(s) com CA, '
                         f'{al.get("ajustados", 0)} alinhada(s), '
                         f'{rc.get("ajustados", 0)} reconciliada(s), '
                         f'{co.get("consolidados", 0)} consolidada(s). '

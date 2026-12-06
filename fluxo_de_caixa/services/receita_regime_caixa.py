@@ -11,6 +11,20 @@ from django.db.models import Sum
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
 
 
+def filtrar_baixas_receita_fluxo(baixas) -> list:
+    """Uma linha por recebimento (CAR + data + valor); elimina espelhamentos na listagem."""
+    seen: set[tuple] = set()
+    unicas: list = []
+    for b in sorted(baixas, key=lambda x: (x.conta_a_receber_id, x.data_recebimento, x.pk)):
+        v = (b.valor_recebido or Decimal('0')).quantize(Decimal('0.01'))
+        key = (b.conta_a_receber_id, b.data_recebimento, v)
+        if key in seen:
+            continue
+        seen.add(key)
+        unicas.append(b)
+    return unicas
+
+
 def _soma_baixas_sem_duplicatas_identicas(baixas) -> Decimal:
     """
     Soma baixas ignorando pares idênticos (mesma data + mesmo valor).
@@ -92,15 +106,13 @@ def deduplicar_baixas_receita_periodo(
         .prefetch_related('baixas__extrato_movimentos')
     )
     for car in qs:
-        no_periodo = [
-            b
-            for b in car.baixas.all()
-            if b.data_recebimento and data_de <= b.data_recebimento <= data_ate
-        ]
-        if len(no_periodo) < 2:
+        todas = list(car.baixas.all())
+        if len(todas) < 2:
             continue
         grupos: dict[tuple, list] = {}
-        for b in no_periodo:
+        for b in todas:
+            if not b.data_recebimento:
+                continue
             v = b.valor_recebido or Decimal('0')
             key = (b.data_recebimento, v.quantize(Decimal('0.01')))
             grupos.setdefault(key, []).append(b)

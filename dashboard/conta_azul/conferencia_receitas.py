@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from categoria.models import Categoria
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
@@ -136,26 +136,46 @@ def _titulos_ca_recebidos(
 
 def _titulos_sf_fluxo_recebidos(empresa, data_de: date, data_ate: date) -> dict[str, dict]:
     """
-    Valor que entra no fluxo no mês: baixas com data no período;
-    sem baixa local, título pago com data_recebimento no período.
+    Valor que entra no fluxo no mês (mesma regra da planilha — sem somar baixa duplicada).
     """
+    from fluxo_de_caixa.services.receita_regime_caixa import contribuicao_receita_car_periodo
+
     mapa: dict[str, dict] = {}
 
-    for b in (
-        BaixaContaAReceber.objects.filter(
+    ids_com_baixa = BaixaContaAReceber.objects.filter(
+        empresa=empresa,
+        data_recebimento__gte=data_de,
+        data_recebimento__lte=data_ate,
+    ).values_list('conta_a_receber_id', flat=True)
+
+    cars = (
+        ContaAReceber.objects.filter(
             empresa=empresa,
-            data_recebimento__gte=data_de,
-            data_recebimento__lte=data_ate,
+            conta_azul_parcela_id__gt='',
         )
-        .select_related('conta_a_receber', 'conta_a_receber__categoria')
-    ):
-        car = b.conta_a_receber
+        .exclude(status='cancelado')
+        .filter(
+            Q(pk__in=ids_com_baixa)
+            | Q(
+                status__in=['pago', 'cartao'],
+                data_recebimento__gte=data_de,
+                data_recebimento__lte=data_ate,
+            )
+        )
+        .distinct()
+        .prefetch_related('baixas')
+        .select_related('categoria')
+    )
+
+    for car in cars:
         pid = (car.conta_azul_parcela_id or '').strip()
         if not pid:
             continue
+        v = contribuicao_receita_car_periodo(car, data_de, data_ate)
+        if v <= 0:
+            continue
         cat = car.categoria
         grupo = _rotulo_grupo(cat.grupo or cat.nome) if cat else 'SEM GRUPO'
-        v = b.valor_recebido or Decimal('0')
         if pid in mapa:
             mapa[pid]['valor'] += v
         else:
@@ -166,33 +186,6 @@ def _titulos_sf_fluxo_recebidos(empresa, data_de: date, data_ate: date) -> dict[
                 'categoria_tipo': getattr(cat, 'tipo', '') if cat else '',
                 'categoria_nome': (cat.nome or '').strip().upper() if cat else 'SEM CATEGORIA',
             }
-
-    for car in (
-        ContaAReceber.objects.filter(
-            empresa=empresa,
-            conta_azul_parcela_id__gt='',
-            status__in=['pago', 'cartao'],
-            data_recebimento__gte=data_de,
-            data_recebimento__lte=data_ate,
-        )
-        .exclude(status='cancelado')
-        .annotate(n_baixas=Count('baixas'))
-        .filter(n_baixas=0)
-        .select_related('categoria')
-    ):
-        pid = car.conta_azul_parcela_id.strip()
-        if pid in mapa:
-            continue
-        cat = car.categoria
-        grupo = _rotulo_grupo(cat.grupo or cat.nome) if cat else 'SEM GRUPO'
-        vr = car.valor_recebido if car.valor_recebido else car.valor_a_receber
-        mapa[pid] = {
-            'valor': vr or Decimal('0'),
-            'grupo': grupo,
-            'desc': (car.cliente or '')[:80],
-            'categoria_tipo': getattr(cat, 'tipo', '') if cat else '',
-            'categoria_nome': (cat.nome or '').strip().upper() if cat else 'SEM CATEGORIA',
-        }
     return mapa
 
 

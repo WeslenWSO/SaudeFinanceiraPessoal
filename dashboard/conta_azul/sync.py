@@ -1289,6 +1289,20 @@ def _params_busca_receitas(
     return params
 
 
+def _car_ja_tem_baixa_equivalente(car, data_rec, valor) -> bool:
+    """Evita segunda baixa idêntica (data + valor) no mesmo CAR."""
+    from datetime import date as date_type
+
+    if not isinstance(data_rec, date_type):
+        return False
+    alvo = (valor or Decimal('0')).quantize(Decimal('0.01'))
+    for b in car.baixas.all():
+        bv = (b.valor_recebido or Decimal('0')).quantize(Decimal('0.01'))
+        if b.data_recebimento == data_rec and bv == alvo:
+            return True
+    return False
+
+
 def _garantir_baixas_cars_pagos_importados(empresa, cars: list) -> int:
     """Cria baixa única quando o CAR está pago mas só tinha data no cadastro (ex.: dinheiro)."""
     from contasareceber.models import BaixaContaAReceber
@@ -1299,13 +1313,14 @@ def _garantir_baixas_cars_pagos_importados(empresa, cars: list) -> int:
             continue
         if not car.data_recebimento:
             continue
-        if car.baixas.exists():
+        vr = car.valor_recebido or car.valor_a_receber or Decimal('0')
+        if _car_ja_tem_baixa_equivalente(car, car.data_recebimento, vr):
             continue
         BaixaContaAReceber.objects.create(
             conta_a_receber=car,
             empresa=empresa,
             data_recebimento=car.data_recebimento,
-            valor_recebido=car.valor_recebido or car.valor_a_receber or Decimal('0'),
+            valor_recebido=vr,
             desconto=car.desconto or Decimal('0'),
             juros=car.juros or Decimal('0'),
             tarifas=car.tarifas or Decimal('0'),
@@ -1538,6 +1553,10 @@ def importar_receitas(
             stats['baixas_sincronizadas'] = sincronizar_baixas_unicas_com_car(
                 empresa, cars_afetados,
             )
+        from fluxo_de_caixa.services.receita_regime_caixa import deduplicar_baixas_receita_periodo
+
+        ded = deduplicar_baixas_receita_periodo(empresa, data_de, data_ate)
+        stats['baixas_duplicadas_removidas'] = ded.get('removidas', 0)
     if not dry_run and (preparados or itens):
         from contasareceber.nf_sync_discriminacao import alinhar_autorizacao_car_com_nf_empresa
 

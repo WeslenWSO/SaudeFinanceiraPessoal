@@ -12,6 +12,7 @@ from django.urls import reverse
 from contasapagar.models import ContasaPagar
 from contasareceber.models import BaixaContaAReceber, ContaAReceber
 from fluxo_de_caixa.services.montar_fluxo_mensal import _cap_empresa_q
+from fluxo_de_caixa.services.receita_regime_caixa import filtrar_baixas_receita_fluxo
 from dashboard.conta_azul.sync import (
     cancelar_cap_se_ausente_conta_azul,
     remover_cap_da_despesa_transferencia,
@@ -359,7 +360,7 @@ def listar_lancamentos_celula_fluxo(
                 Q(conta_a_receber__cliente__icontains=termo_busca)
                 | Q(conta_a_receber__doc__icontains=termo_busca)
             )
-        for b in baixas:
+        for b in filtrar_baixas_receita_fluxo(baixas):
             car = b.conta_a_receber
             linhas.append({
                 'origem': 'Baixa CAR',
