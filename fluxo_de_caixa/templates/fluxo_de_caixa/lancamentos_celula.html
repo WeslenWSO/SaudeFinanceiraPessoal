@@ -85,6 +85,26 @@
     <button type="button" class="btn btn-primary btn-sm" id="btn-alterar-categoria-fluxo">
       <i class="fas fa-tags"></i> Alterar categoria dos selecionados
     </button>
+    {% if bloco == 'receita' or bloco == 'estorno' %}
+    <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
+          id="form-excluir-receita-fluxo"
+          onsubmit="return confirm('Remover os lançamentos selecionados do fluxo? Baixas do período serão estornadas; títulos sem baixa serão excluídos no SF. O Conta Azul não é alterado.');">
+      {% csrf_token %}
+      <input type="hidden" name="acao" value="excluir_receita">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <input type="hidden" name="mes" value="{{ mes }}">
+      <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+      <input type="hidden" name="bloco" value="{{ bloco }}">
+      {% if periodo_personalizado %}
+      <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
+      <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
+      {% endif %}
+      {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
+      <button type="submit" class="btn btn-outline-danger btn-sm">
+        <i class="fas fa-trash-alt"></i> Excluir selecionados
+      </button>
+    </form>
+    {% endif %}
     {% if bloco != 'receita' and bloco != 'estorno' %}
     <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
           id="form-remover-despesa-fluxo" onsubmit="return confirm('Remover os títulos selecionados da DESPESA? Use quando viraram transferência no Conta Azul.');">
@@ -162,8 +182,28 @@
           <td class="small">{{ lin.categoria_label|default:"—" }}</td>
           <td class="small text-muted">{{ lin.ref|default:"—" }}</td>
           <td class="text-end fw-semibold">R$ {{ lin.valor|moeda_br }}</td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
             <a href="{{ lin.url }}" class="btn btn-outline-primary btn-sm" title="Abrir cadastro">Abrir</a>
+            {% if bloco == 'receita' or bloco == 'estorno' %}
+            <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline ms-1"
+                  onsubmit="return confirm('Remover este lançamento do fluxo? O Conta Azul não é alterado.');">
+              {% csrf_token %}
+              <input type="hidden" name="acao" value="excluir_receita">
+              <input type="hidden" name="ano" value="{{ ano }}">
+              <input type="hidden" name="mes" value="{{ mes }}">
+              <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+              <input type="hidden" name="bloco" value="{{ bloco }}">
+              {% if periodo_personalizado %}
+              <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
+              <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
+              {% endif %}
+              {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
+              <input type="hidden" name="selecionados" value="{{ lin.item_key }}">
+              <button type="submit" class="btn btn-outline-danger btn-sm" title="Excluir do fluxo">
+                <i class="fas fa-trash-alt"></i>
+              </button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% empty %}
@@ -380,6 +420,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   anexarSelecionadosAoForm(document.getElementById('form-cancelar-ca-fluxo'));
   anexarSelecionadosAoForm(document.getElementById('form-remover-despesa-fluxo'));
+  anexarSelecionadosAoForm(document.getElementById('form-excluir-receita-fluxo'));
 });
 </script>
 {% endif %}

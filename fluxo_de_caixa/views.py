@@ -15,6 +15,7 @@ from fluxo_de_caixa.services.lancamentos_celula import (
     BLOCO_TIPO_CAP,
     aplicar_categoria_lancamentos_celula,
     cancelar_caps_selecionadas_fluxo,
+    excluir_lancamentos_receita_fluxo,
     remover_caps_da_despesa_fluxo,
     listar_lancamentos_celula_fluxo,
     tipo_categoria_para_bloco,
@@ -170,6 +171,30 @@ def lancamentos_celula(request):
                 )
             else:
                 messages.warning(request, ' '.join(msgs[:5]) if msgs else 'Nada alterado.')
+            return redirect(voltar_url)
+
+        if acao == 'excluir_receita':
+            di_eff = periodo_inicio or date(ano, mes, 1)
+            if periodo_fim:
+                df_eff = periodo_fim
+            else:
+                from calendar import monthrange
+
+                df_eff = date(ano, mes, monthrange(ano, mes)[1])
+            n, msgs = excluir_lancamentos_receita_fluxo(
+                empresa,
+                bloco,
+                selecionados,
+                periodo_inicio=di_eff,
+                periodo_fim=df_eff,
+            )
+            if n:
+                messages.success(
+                    request,
+                    f'{n} lançamento(s) de receita removido(s) do fluxo.',
+                )
+            else:
+                messages.warning(request, ' '.join(msgs[:5]) if msgs else 'Nada removido.')
             return redirect(voltar_url)
 
         if acao == 'cancelar_ca':

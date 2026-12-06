@@ -146,6 +146,106 @@ def cancelar_caps_selecionadas_fluxo(
     return ok, msgs
 
 
+def _car_ids_de_selecionados(selecionados: list[str]) -> list[int]:
+    car_ids: list[int] = []
+    for key in selecionados:
+        if ':' not in key:
+            continue
+        kind, raw_id = key.split(':', 1)
+        if kind != 'car':
+            continue
+        try:
+            car_ids.append(int(raw_id))
+        except ValueError:
+            continue
+    return car_ids
+
+
+def excluir_lancamentos_receita_fluxo(
+    empresa,
+    bloco: str,
+    selecionados: list[str],
+    *,
+    periodo_inicio: date,
+    periodo_fim: date,
+) -> tuple[int, list[str]]:
+    """
+    Remove do fluxo: estorna baixas no período ou exclui/cancela CAR sem baixa no período.
+    Não altera o Conta Azul.
+    """
+    if bloco not in ('receita', 'estorno'):
+        return 0, ['Esta ação vale só para receitas e estornos (CAR).']
+
+    car_ids = _car_ids_de_selecionados(selecionados)
+    if not car_ids:
+        return 0, ['Nenhuma conta a receber (CAR) selecionada.']
+
+    di, df = periodo_inicio, periodo_fim
+    if di > df:
+        di, df = df, di
+
+    from extrato.models import ExtratoMovimento
+
+    cars = ContaAReceber.objects.filter(
+        id__in=car_ids,
+        empresa=empresa,
+    ).prefetch_related('baixas')
+    msgs: list[str] = []
+    ok = 0
+
+    for car in cars:
+        if car.status == 'cartao':
+            msgs.append(
+                f'CAR #{car.pk} ({car.cliente}): conciliada com cartão — desconcilie antes.',
+            )
+            continue
+
+        baixas_periodo = [
+            b
+            for b in car.baixas.all()
+            if b.data_recebimento and di <= b.data_recebimento <= df
+        ]
+        if baixas_periodo:
+            for b in baixas_periodo:
+                ExtratoMovimento.objects.filter(
+                    conta_receber=car,
+                    baixa_receber=b,
+                ).delete()
+                b.delete()
+            BaixaContaAReceber.atualizar_totais_na_conta(car)
+            ok += 1
+            msgs.append(
+                f'CAR #{car.pk}: {len(baixas_periodo)} baixa(s) do período removida(s).',
+            )
+            continue
+
+        no_periodo_sem_baixa = (
+            car.status in ('pago', 'cartao')
+            and car.data_recebimento
+            and di <= car.data_recebimento <= df
+            and not car.baixas.exists()
+        )
+        if no_periodo_sem_baixa:
+            from contasareceber.views import _excluir_conta_a_receber_obj
+
+            feito, msg = _excluir_conta_a_receber_obj(
+                car,
+                empresa.pk,
+                permitir_pago=True,
+                permitir_cartao=False,
+            )
+            msgs.append(msg)
+            if feito:
+                ok += 1
+            continue
+
+        msgs.append(
+            f'CAR #{car.pk} ({car.cliente}): nenhum recebimento neste período para remover.',
+        )
+
+    return ok, msgs
+
+
 def remover_caps_da_despesa_fluxo(
     empresa,
     bloco: str,
