@@ -126,6 +126,7 @@ def _titulos_ca_recebidos(
             'grupo': grupo,
             'categoria_nome': cat_nome,
             'categoria_tipo': getattr(cat_obj, 'tipo', '') if cat_obj else '',
+            'ca_categoria_id': ca_id,
             'desc': (item.get('descricao') or '')[:80],
             'data_recebimento': data_pg,
         }
@@ -398,6 +399,74 @@ def listar_ca_sem_contribuicao_fluxo_mes(
         acum += row['valor_ca']
         row['total_acumulado'] = acum
     return linhas
+
+
+def _titulo_ca_na_categoria_sf(info: dict, categoria: Categoria) -> bool:
+    ca_id_sf = (categoria.conta_azul_id or '').strip().lower()
+    if ca_id_sf:
+        return (info.get('ca_categoria_id') or '').lower() == ca_id_sf
+    nome_sf = (categoria.nome or '').strip().upper()
+    return (info.get('categoria_nome') or '').upper() == nome_sf
+
+
+def listar_parcelas_ca_faltantes_categoria(
+    empresa,
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+    categoria: Categoria,
+    *,
+    usar_cache: bool = False,
+) -> list[dict]:
+    """Parcelas recebidas no CA (tipo R) na categoria que não entram no fluxo SF no período."""
+    ca = _titulos_ca_recebidos(
+        empresa, client, data_de, data_ate, usar_cache=usar_cache,
+    )
+    sf = _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate)
+    faltantes: list[dict] = []
+    for pid, info in ca.items():
+        if info.get('categoria_tipo') != 'R':
+            continue
+        if not _titulo_ca_na_categoria_sf(info, categoria):
+            continue
+        v_ca = info['valor']
+        v_sf = sf.get(pid, {}).get('valor', Decimal('0'))
+        if pid in sf and abs(v_ca - v_sf) <= Decimal('0.01'):
+            continue
+        faltantes.append({
+            'parcela_id': pid,
+            'valor_ca': v_ca,
+            'valor_sf': v_sf,
+            'descricao': info.get('desc') or '',
+            'data_ca': info.get('data_recebimento'),
+        })
+    faltantes.sort(key=lambda r: (r['data_ca'] or date.min, -r['valor_ca']), reverse=True)
+    return faltantes
+
+
+def importar_receitas_ca_sem_fluxo_periodo(
+    empresa,
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+) -> dict:
+    """Importa pelo detalhe da parcela os títulos que o CA considera recebidos mas o SF não."""
+    from dashboard.conta_azul.sync import importar_parcelas_receita_por_ids
+    from dashboard.conta_azul.varredura_receitas import invalidar_cache_ca_recebidos
+
+    invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+    ca = _titulos_ca_recebidos(empresa, client, data_de, data_ate, usar_cache=False)
+    sf = _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate)
+    linhas = listar_ca_sem_contribuicao_fluxo_mes(empresa, data_de, data_ate, ca, sf)
+    pids = [r['parcela_id'] for r in linhas if r.get('parcela_id')]
+    if not pids:
+        return {'criados': 0, 'atualizados': 0, 'parcelas': 0, 'erros': 0}
+    stats = importar_parcelas_receita_por_ids(
+        empresa, client, pids, data_de=data_de, data_ate=data_ate,
+    )
+    stats['parcelas'] = len(pids)
+    invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+    return stats
 
 
 def listar_cars_baixa_desalinhada_recebimento(

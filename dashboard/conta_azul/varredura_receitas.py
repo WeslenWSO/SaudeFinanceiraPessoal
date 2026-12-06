@@ -17,6 +17,7 @@ from dashboard.conta_azul.conferencia_receitas import (
 )
 from django.db.models import Sum
 
+from dashboard.conta_azul.conferencia_receitas import importar_receitas_ca_sem_fluxo_periodo
 from dashboard.conta_azul.sync import importar_receitas
 from fluxo_de_caixa.services.receita_regime_caixa import (
     deduplicar_baixas_receita_periodo,
@@ -294,6 +295,11 @@ def varredura_receitas_mes(
         if import_stats.get('erro'):
             return {'erro': import_stats['erro'], 'antes': antes, 'depois': None, 'import': import_stats, 'locais': None}
         invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+        import_faltantes = importar_receitas_ca_sem_fluxo_periodo(
+            empresa, client, data_de, data_ate,
+        )
+        if import_stats is not None:
+            import_stats['faltantes'] = import_faltantes
 
     ca_para_equalizar: dict[str, dict] = {}
     if not dry_run:

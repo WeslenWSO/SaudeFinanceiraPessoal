@@ -85,6 +85,25 @@
     <button type="button" class="btn btn-primary btn-sm" id="btn-alterar-categoria-fluxo">
       <i class="fas fa-tags"></i> Alterar categoria dos selecionados
     </button>
+    {% if bloco == 'receita' %}
+    <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
+          onsubmit="return confirm('Buscar no Conta Azul receitas desta categoria que ainda não entram no fluxo e importar?');">
+      {% csrf_token %}
+      <input type="hidden" name="acao" value="importar_faltantes_ca">
+      <input type="hidden" name="ano" value="{{ ano }}">
+      <input type="hidden" name="mes" value="{{ mes }}">
+      <input type="hidden" name="categoria_id" value="{{ categoria.id }}">
+      <input type="hidden" name="bloco" value="{{ bloco }}">
+      {% if periodo_personalizado %}
+      <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
+      <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
+      {% endif %}
+      {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
+      <button type="submit" class="btn btn-outline-primary btn-sm">
+        <i class="fas fa-cloud-download-alt"></i> Importar faltantes CA
+      </button>
+    </form>
+    {% endif %}
     {% if bloco == 'receita' or bloco == 'estorno' %}
     <form method="post" action="{% url 'fluxo_de_caixa:lancamentos_celula' %}?{{ lancamentos_query }}" class="d-inline"
           id="form-excluir-receita-fluxo"

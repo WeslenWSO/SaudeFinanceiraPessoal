@@ -139,32 +139,53 @@ def _janela_vencimento_busca_com_pagamento(data_de: date, data_ate: date) -> tup
     return venc_de, venc_ate
 
 
+def _janelas_vencimento_tiling(venc_min: date, venc_max: date) -> list[tuple[date, date]]:
+    """Particiona [venc_min, venc_max] em fatias de até 365 dias (limite da API CA)."""
+    if venc_max < venc_min:
+        venc_min, venc_max = venc_max, venc_min
+    janelas: list[tuple[date, date]] = []
+    cur = venc_min
+    for _ in range(24):
+        if cur > venc_max:
+            break
+        ate = cur + timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
+        if ate > venc_max:
+            ate = venc_max
+        janelas.append((cur, ate))
+        cur = ate + timedelta(days=1)
+    return janelas
+
+
 def _janelas_vencimento_busca_receitas_pagamento(
     data_de: date,
     data_ate: date,
 ) -> list[tuple[date, date]]:
     """
-    Janelas de vencimento (máx. 365 dias cada) para não perder recebimentos no mês:
-    vencimento futuro, vencimento recente e vencimento bem antigo (quitação atrasada).
+    Janelas de vencimento (máx. 365 dias cada) para a busca com data de pagamento:
+    cobre quitação atrasada e antecipada (recebido no mês com vencimento depois).
     """
     if data_ate < data_de:
         data_de, data_ate = data_ate, data_de
-    janelas = [
-        _janela_vencimento_busca_com_pagamento(data_de, data_ate),
-        (
-            data_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1),
-            data_ate,
-        ),
-    ]
-    v2_de = janelas[1][0]
-    extra_ate = v2_de - timedelta(days=1)
-    if extra_ate >= date(1990, 1, 1):
-        extra_de = extra_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
-        if extra_de < date(1990, 1, 1):
-            extra_de = date(1990, 1, 1)
-        if extra_de <= extra_ate:
-            janelas.append((extra_de, extra_ate))
-    return janelas
+    margem = timedelta(days=330)
+    return _janelas_vencimento_tiling(data_de - margem, data_ate + margem)
+
+
+def _janela_vencimento_busca_por_competencia_mes(
+    data_de: date,
+    data_ate: date,
+) -> tuple[date, date]:
+    """
+    Vencimento/competência no mês (ou pouco depois) — captura antecipação:
+    recebido antes do vencimento (ex.: baixa 05/01, emissão 21/01).
+    """
+    if data_ate < data_de:
+        data_de, data_ate = data_ate, data_de
+    venc_de = data_de
+    venc_ate = data_ate + timedelta(days=330)
+    span = (venc_ate - venc_de).days + 1
+    if span > MAX_DIAS_JANELA_VENCIMENTO_CA_API:
+        venc_ate = venc_de + timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
+    return venc_de, venc_ate
 
 
 def buscar_receitas_recebidas_periodo(
@@ -192,6 +213,20 @@ def buscar_receitas_recebidas_periodo(
             pid = str(item.get('id') or item.get('id_parcela') or '').strip()
             if pid:
                 por_id[pid] = item
+
+    # Antecipação: recebido no início do mês, vencimento/competência depois (ex. 05/01 × 21/01).
+    # Janela ancorada em data_de — não é igual à janela deslocada usada no tiling acima.
+    venc_de, venc_ate = _janela_vencimento_busca_por_competencia_mes(data_de, data_ate)
+    params_antecip = {
+        **params_base,
+        'data_vencimento_de': venc_de.isoformat(),
+        'data_vencimento_ate': venc_ate.isoformat(),
+    }
+    for item in client.buscar_receitas(**params_antecip):
+        pid = str(item.get('id') or item.get('id_parcela') or '').strip()
+        if pid:
+            por_id[pid] = item
+
     return list(por_id.values())
 
 

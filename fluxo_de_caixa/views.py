@@ -212,6 +212,42 @@ def lancamentos_celula(request):
                 messages.warning(request, texto)
             return redirect(voltar_url)
 
+        if acao == 'importar_faltantes_ca' and bloco == 'receita':
+            from calendar import monthrange
+
+            from dashboard.conta_azul.client import ContaAzulClient
+            from dashboard.conta_azul.conferencia_receitas import (
+                listar_parcelas_ca_faltantes_categoria,
+            )
+            from dashboard.conta_azul.sync import importar_parcelas_receita_por_ids
+
+            di_eff = periodo_inicio or date(ano, mes, 1)
+            df_eff = periodo_fim or date(ano, mes, monthrange(ano, mes)[1])
+            client = ContaAzulClient.para_empresa(empresa)
+            antes = listar_parcelas_ca_faltantes_categoria(
+                empresa, client, di_eff, df_eff, categoria, usar_cache=False,
+            )
+            pids = [r['parcela_id'] for r in antes]
+            stats = (
+                importar_parcelas_receita_por_ids(
+                    empresa, client, pids, data_de=di_eff, data_ate=df_eff,
+                )
+                if pids
+                else {'criados': 0, 'atualizados': 0, 'erro': None}
+            )
+            if stats.get('erro'):
+                messages.error(request, stats['erro'])
+            elif antes:
+                messages.success(
+                    request,
+                    f'Conta Azul: importados/atualizados '
+                    f'{stats.get("criados", 0) + stats.get("atualizados", 0)} título(s) '
+                    f'({len(antes)} faltante(s) na categoria, {stats.get("parcelas", 0)} no mês).',
+                )
+            else:
+                messages.info(request, 'Nenhuma receita faltante do Conta Azul nesta categoria/período.')
+            return redirect(voltar_url)
+
         try:
             nova_categoria_id = int(request.POST.get('nova_categoria_id') or 0)
         except (TypeError, ValueError):
