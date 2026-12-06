@@ -420,12 +420,38 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
     return (n < 0 ? '-R$ ' : 'R$ ') + abs;
   }
 
+  /** Lê data-valor (aceita 1234.56 ou 1.234,56). */
+  function parseValorBr(raw) {
+    if (raw === null || raw === undefined) return 0;
+    var s = String(raw).trim();
+    if (!s) return 0;
+    if (s.indexOf(',') >= 0) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    }
+    var n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function valorCelula(td) {
+    return parseValorBr(td.getAttribute('data-valor'));
+  }
+
   function serieSubtotalBloco(blocoClass) {
     var row = table.querySelector('tr.' + blocoClass + '.nivel-subtotal');
     if (!row) return [];
     return Array.prototype.map.call(row.querySelectorAll('td[data-valor]'), function (td) {
-      return parseFloat(td.dataset.valor) || 0;
+      return valorCelula(td);
     });
+  }
+
+  function serieTotalSaidasConferencia() {
+    var serie = [];
+    table.querySelectorAll('tr').forEach(function (row) {
+      var strong = row.querySelector('.col-categoria strong');
+      if (!strong || strong.textContent.indexOf('TOTAL SAÍDAS') === -1) return;
+      serie = Array.prototype.map.call(row.querySelectorAll('td[data-valor]'), valorCelula);
+    });
+    return serie;
   }
 
   function serieReceita() {
@@ -435,15 +461,25 @@ tr.fluxo-linha-item.fluxo-item-oculto { display: none; }
   function ajustarResultadosSemReceita(on) {
     var rec = serieReceita();
     var est = serieSubtotalBloco('bloco-estorno');
+    var totalSaidas = on ? serieTotalSaidasConferencia() : [];
     table.querySelectorAll('tr.bloco-resultado').forEach(function (row) {
       var rotulo = row.querySelector('.col-categoria strong');
+      var rotuloBase = row.dataset.rotulo || (rotulo ? rotulo.textContent : '');
+      var ehResultadoGeral = rotuloBase.indexOf('RESULTADO GERAL') >= 0;
       if (rotulo) {
-        var base = row.dataset.rotulo || rotulo.textContent;
-        rotulo.textContent = on ? base.replace('Receita − ', '') : base;
+        rotulo.textContent = on ? rotuloBase.replace('Receita − ', '') : rotuloBase;
       }
       row.querySelectorAll('td[data-valor]').forEach(function (td, i) {
-        var orig = parseFloat(td.dataset.valor) || 0;
-        var shown = on ? orig - (rec[i] || 0) + (est[i] || 0) : orig;
+        if (!td.dataset.valorOrig) {
+          td.dataset.valorOrig = td.getAttribute('data-valor');
+        }
+        var orig = parseValorBr(td.dataset.valorOrig);
+        var shown;
+        if (on && ehResultadoGeral && totalSaidas.length) {
+          shown = -(totalSaidas[i] || 0);
+        } else {
+          shown = on ? orig - (rec[i] || 0) + (est[i] || 0) : orig;
+        }
         var alvo = td.querySelector('div');
         if (alvo) alvo.textContent = fmtMoeda(shown);
         td.classList.toggle('text-despesa', shown < -0.005);
