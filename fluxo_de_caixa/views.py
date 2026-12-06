@@ -20,10 +20,6 @@ from fluxo_de_caixa.services.lancamentos_celula import (
     tipo_categoria_para_bloco,
 )
 from fluxo_de_caixa.services.montar_fluxo_mensal import MESES_NOME
-from fluxo_de_caixa.services.comparar_receita_grid import (
-    CMP_LABELS,
-    anexar_comparativo_receita_grid,
-)
 from fluxo_de_caixa.services.comparar_receita_mes import montar_comparativo_receita
 from fluxo_de_caixa.services.montar_fluxo_mensal import (
     FLAG_PCT_LIMITE,
@@ -38,9 +34,6 @@ from fluxo_de_caixa.services.montar_fluxo_mensal import (
 def fluxo_caixa_mensal(request):
     ano = int(request.GET.get('ano', datetime.now().year))
     modo = request.GET.get('modo', 'planilha')
-    cmp_receita = (request.GET.get('cmp_receita') or '').strip().lower()
-    if cmp_receita not in ('car', 'fat'):
-        cmp_receita = ''
     empresa_id = request.session.get('empresa_id')
     if not empresa_id:
         from django.contrib import messages
@@ -57,8 +50,6 @@ def fluxo_caixa_mensal(request):
         'anos_disponiveis': range(2020, datetime.now().year + 2),
         'flag_pct_limite': float(FLAG_PCT_LIMITE),
         'modo': modo,
-        'cmp_receita': cmp_receita,
-        'cmp_receita_label': CMP_LABELS.get(cmp_receita, ''),
     }
 
     if modo == 'completo':
@@ -67,8 +58,6 @@ def fluxo_caixa_mensal(request):
         context['grafico_torre'] = grafico_torre
     else:
         linhas = montar_linhas_planilha(empresa, ano)
-        if cmp_receita:
-            linhas = anexar_comparativo_receita_grid(linhas, empresa, ano, cmp_receita)
         context['linhas'] = linhas
         context['grafico_planilha'] = montar_grafico_planilha(linhas, ano)
         context['grafico_torre'] = {'tem_dados': False}
