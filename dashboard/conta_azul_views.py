@@ -28,6 +28,11 @@ from dashboard.conta_azul.dashboards import montar_dashboard_por_tipo
 from dashboard.services.montar_visao_geral import REGIMES, montar_visao_geral, visao_financeira_vazia
 from dashboard.conta_azul.client import ContaAzulAPIError, ContaAzulClient
 from dashboard.conta_azul.conferencia_grupos import conferir_grupos_mes
+from dashboard.conta_azul.conferencia_receitas import (
+    alinhar_baixas_fluxo_car_ca,
+    conferir_convenios_grupo_mes,
+    conferir_receitas_mes,
+)
 from dashboard.conta_azul.config import gravar_tokens, limpar_tokens, obter_ou_criar_config
 from dashboard.conta_azul.oauth import (
     BOOKMARKLET_CONTA_AZUL,
@@ -632,6 +637,117 @@ def conta_azul_conferencia_grupos(request, pk):
             'meses_atalhos': meses_atalhos,
             'ano_atalhos': ano_atalhos,
             'rastreio': rastreio,
+        },
+    )
+
+
+@login_required
+def conta_azul_conferencia_receitas(request, pk):
+    """Receitas: Conta Azul × fluxo SF — data de recebimento (regime de caixa)."""
+    from fluxo_de_caixa.services.montar_fluxo_mensal import MESES_NOME
+
+    empresa = get_object_or_404(Empresa, pk=pk)
+    if not _empresa_autorizada(request, empresa):
+        messages.error(request, 'Sem permissão.')
+        return redirect('empresa:lista')
+
+    hoje = date.today()
+    config = obter_ou_criar_config(empresa)
+    de_str = request.GET.get('data_de') or request.POST.get('data_de')
+    ate_str = request.GET.get('data_ate') or request.POST.get('data_ate')
+    padrao_de, padrao_ate = periodo_sync_padrao(hoje)
+    try:
+        data_de, data_ate = parse_periodo_sync(de_str, ate_str, hoje=hoje)
+    except ValueError as exc:
+        data_de, data_ate = padrao_de, padrao_ate
+        if request.method == 'POST':
+            messages.error(request, str(exc))
+
+    detalhe_convenios = (request.GET.get('convenios') or '').strip() == '1'
+
+    if request.method == 'POST' and request.POST.get('acao') == 'sincronizar':
+        if not config.tem_refresh_token():
+            messages.error(request, 'Conecte o Conta Azul antes de sincronizar.')
+        else:
+            opcoes = {
+                'cadastros': True,
+                'receitas': True,
+                'despesas': False,
+                'transferencias': False,
+                'vendas': False,
+                'nfse_prestador': False,
+                'data_de': data_de,
+                'data_ate': data_ate,
+                'receitas_por_recebimento': True,
+                'receitas_somente_recebidos': True,
+            }
+            _disparar_sync_conta_azul(empresa.pk, opcoes)
+            messages.info(
+                request,
+                'Reimportação de receitas (data de recebimento) em andamento. '
+                'Aguarde 2–3 minutos e atualize. Se ainda houver diferença, use «Alinhar baixas».',
+            )
+        return redirect(
+            f"{reverse('empresa:conta_azul_conferencia_receitas', kwargs={'pk': pk})}"
+            f'?data_de={data_de.isoformat()}&data_ate={data_ate.isoformat()}'
+        )
+
+    if request.method == 'POST' and request.POST.get('acao') == 'alinhar_baixas':
+        stats = alinhar_baixas_fluxo_car_ca(empresa, data_de, data_ate)
+        messages.success(
+            request,
+            f'Baixas ajustadas: {stats["ajustados"]} '
+            f'(candidatos {stats["candidatos"]}, multi-baixa ignorados {stats["ignorados_multi_baixa"]}).',
+        )
+        return redirect(
+            f"{reverse('empresa:conta_azul_conferencia_receitas', kwargs={'pk': pk})}"
+            f'?data_de={data_de.isoformat()}&data_ate={data_ate.isoformat()}'
+        )
+
+    conferencia = None
+    convenios = None
+    erro_api = ''
+    if config.tem_refresh_token():
+        try:
+            conferencia = conferir_receitas_mes(empresa, data_de=data_de, data_ate=data_ate)
+            if detalhe_convenios:
+                convenios = conferir_convenios_grupo_mes(
+                    empresa,
+                    data_de=data_de,
+                    data_ate=data_ate,
+                    grupo_prefixo='3.01',
+                )
+        except ContaAzulAPIError as exc:
+            erro_api = str(exc)
+    else:
+        erro_api = 'Conta Azul não conectada.'
+
+    ano_atalhos = data_de.year
+    meses_atalhos = []
+    for m in range(1, 13):
+        ult = monthrange(ano_atalhos, m)[1]
+        meses_atalhos.append({
+            'numero': m,
+            'nome': MESES_NOME[m - 1],
+            'data_de': date(ano_atalhos, m, 1),
+            'data_ate': date(ano_atalhos, m, ult),
+        })
+
+    return render(
+        request,
+        'empresa/conta_azul_conferencia_receitas.html',
+        {
+            'empresa': empresa,
+            'config': config,
+            'data_de': data_de,
+            'data_ate': data_ate,
+            'conferencia': conferencia,
+            'convenios': convenios,
+            'detalhe_convenios': detalhe_convenios,
+            'erro_api': erro_api,
+            'max_dias_sync': MAX_DIAS_SYNC_CONTA_AZUL,
+            'meses_atalhos': meses_atalhos,
+            'ano_atalhos': ano_atalhos,
         },
     )
 

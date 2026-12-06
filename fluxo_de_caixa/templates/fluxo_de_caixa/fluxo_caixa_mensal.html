@@ -25,8 +25,12 @@
                             </a>
                         </div>
                         {% if modo != 'completo' %}
+                        <a href="{% url 'empresa:conta_azul_conferencia_receitas' empresa.pk %}"
+                           class="btn btn-outline-success btn-sm" title="Receitas: Conta Azul × fluxo por data de recebimento">
+                            <i class="fas fa-balance-scale"></i> <span class="fluxo-btn-label">SF × CA receitas</span>
+                        </a>
                         <a href="{% url 'fluxo_de_caixa:comparar_receita' %}?ano={{ ano }}"
-                           class="btn btn-outline-secondary btn-sm" title="Comparativo receita × CAR × faturamento (tela separada)">
+                           class="btn btn-outline-secondary btn-sm" title="Comparativo anual receita × faturamento">
                             <i class="fas fa-table"></i> <span class="fluxo-btn-label">Comparar receita</span>
                         </a>
                         {% endif %}

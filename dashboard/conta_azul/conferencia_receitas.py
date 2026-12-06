@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -451,8 +452,51 @@ def conferir_receitas_mes(
     baixa_desalinhada = listar_cars_baixa_desalinhada_recebimento(empresa, data_de, data_ate)
     impacto_baixa = sum(r['valor_car'] for r in baixa_desalinhada if r['n_baixas'] == 1)
 
+    fluxo_por_grupo = _fluxo_valores_grupo_receita(empresa, ano, mes)
+    mapa_grupo_ca: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
+    mapa_grupo_sf: dict[str, Decimal] = defaultdict(lambda: Decimal('0'))
+    for info in ca.values():
+        px = _prefixo_grupo(info['grupo']) or _prefixo_grupo(info.get('categoria_nome', ''))
+        if px:
+            mapa_grupo_ca[px] += info['valor']
+    for info in sf.values():
+        if info.get('categoria_tipo') != 'R':
+            continue
+        px = _prefixo_grupo(info['grupo']) or _prefixo_grupo(info.get('categoria_nome', ''))
+        if px:
+            mapa_grupo_sf[px] += info['valor']
+
+    chaves_grupo = sorted(
+        set(mapa_grupo_ca.keys())
+        | set(mapa_grupo_sf.keys())
+        | set(fluxo_por_grupo.keys()),
+        key=lambda k: (len(k), k),
+    )
+    grupos_resumo: list[dict] = []
+    for px in chaves_grupo:
+        if not px.startswith('3.'):
+            continue
+        meta = fluxo_por_grupo.get(px) or {}
+        rotulo = meta.get('rotulo') or px
+        for lg in linhas:
+            if lg.chave == px and lg.rotulo:
+                rotulo = lg.rotulo
+                break
+        total_fluxo_g = meta.get('fluxo') or Decimal('0')
+        tca = mapa_grupo_ca.get(px, Decimal('0'))
+        tsf = mapa_grupo_sf.get(px, Decimal('0'))
+        grupos_resumo.append({
+            'chave': px,
+            'rotulo': rotulo,
+            'total_ca': tca,
+            'total_sf': tsf,
+            'total_fluxo': total_fluxo_g,
+            'dif_ca_fluxo': tca - total_fluxo_g,
+        })
+
     return {
         'linhas': linhas,
+        'grupos_resumo': grupos_resumo,
         'total_ca': total_ca,
         'total_sf': total_sf,
         'diferenca_total': total_ca - total_sf,
@@ -466,3 +510,18 @@ def conferir_receitas_mes(
         'data_de': data_de,
         'data_ate': data_ate,
     }
+
+
+def _fluxo_valores_grupo_receita(empresa, ano: int, mes: int) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for lin in montar_linhas_planilha(empresa, ano):
+        if lin.get('bloco') != 'receita' or lin.get('nivel') != 'grupo':
+            continue
+        px = _prefixo_grupo(lin.get('categoria') or '')
+        if not px:
+            continue
+        out[px] = {
+            'rotulo': lin.get('categoria') or px,
+            'fluxo': lin['valores'][mes - 1],
+        }
+    return out

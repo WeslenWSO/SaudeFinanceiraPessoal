@@ -60,15 +60,15 @@ def montar_opcoes_sync(
     receitas_todos_status: bool = False,
 ) -> dict:
     """
-    receitas_todos_status: importa CAR por vencimento no período (pendente, vencido, pago, etc.).
-    Caso contrário: só recebidos/pagos por data de pagamento (regime de caixa).
+    Receitas: sempre filtro API por data de recebimento/pagamento (regime de caixa).
+    receitas_todos_status: não exige status «pago» local (importa o que a API devolver no intervalo).
     """
     return {
         **{nome: bool(flags.get(nome)) for nome in SYNC_FLAGS},
         'data_de': data_de,
         'data_ate': data_ate,
         'receitas_somente_recebidos': not receitas_todos_status,
-        'receitas_por_recebimento': not receitas_todos_status,
+        'receitas_por_recebimento': True,
         'despesas_por_pagamento': True,
         'despesas_somente_pagos': True,
     }

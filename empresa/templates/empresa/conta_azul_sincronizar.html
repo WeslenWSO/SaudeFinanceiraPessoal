@@ -47,8 +47,10 @@
           <div class="form-check ms-4"><input class="form-check-input" type="checkbox" name="receitas_todos_status" id="rec_todos"{% if receitas_todos_status %} checked{% endif %}>
             <label class="form-check-label" for="rec_todos">Incluir <strong>todos os status</strong> (em aberto, vencido, pago, etc.)</label></div>
           <p class="small text-muted mb-2 ms-4">
-            Sem esta opção: só títulos <strong>recebidos/pagos</strong> no período (data de <strong>pagamento</strong>).
-            Com esta opção: busca por <strong>vencimento</strong> no intervalo De/Até e importa qualquer status.
+            Em ambos os casos a API é consultada pela <strong>data de recebimento</strong> no intervalo De/Até
+            (igual ao relatório «Realizado» do Conta Azul).
+            Sem esta opção: importa só títulos <strong>recebidos/quitados</strong>.
+            Com esta opção: importa também parcelas em aberto ou parciais que a API retornar nessa busca por recebimento.
           </p>
           <div class="form-check"><input class="form-check-input" type="checkbox" name="despesas" id="des"{% if sync_flags.despesas %} checked{% endif %}>
             <label class="form-check-label" for="des">Despesas (contas a pagar)</label></div>
@@ -71,7 +73,8 @@
           </p>
         </fieldset>
         <button type="submit" class="btn btn-primary">Sincronizar</button>
-        <a href="{% url 'empresa:conta_azul_conferencia_grupos' empresa.pk %}?data_de={{ data_de_str }}&data_ate={{ data_ate_str }}" class="btn btn-outline-warning">Conferir por grupo</a>
+        <a href="{% url 'empresa:conta_azul_conferencia_receitas' empresa.pk %}?data_de={{ data_de_str }}&data_ate={{ data_ate_str }}" class="btn btn-outline-success">Receitas SF × CA</a>
+        <a href="{% url 'empresa:conta_azul_conferencia_grupos' empresa.pk %}?data_de={{ data_de_str }}&data_ate={{ data_ate_str }}" class="btn btn-outline-warning">Despesas por grupo</a>
         <a href="{% url 'dashboard:index' %}" class="btn btn-outline-secondary">Ir ao dashboard</a>
       </form>
     </div>

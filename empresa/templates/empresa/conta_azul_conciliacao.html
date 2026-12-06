@@ -268,14 +268,16 @@
   </div>
   {% else %}
   <div class="card shadow-sm">
-    <div class="card-header fw-semibold">Divergências SF × API Conta Azul (vencimento no período)</div>
+    <div class="card-header fw-semibold">Divergências SF × API Conta Azul</div>
     <div class="card-body">
       {% if divergencias.erro %}
       <div class="alert alert-warning">{{ divergencias.erro }}</div>
       {% else %}
       <p class="small text-muted">
-        Receitas: CA {{ divergencias.totais.ca_receitas|default:0 }} / SF {{ divergencias.totais.sf_receitas|default:0 }} —
-        Despesas: CA {{ divergencias.totais.ca_despesas|default:0 }} / SF {{ divergencias.totais.sf_despesas|default:0 }}
+        Receitas: <strong>data de recebimento</strong> no período — CA {{ divergencias.totais.ca_receitas|default:0 }} / SF {{ divergencias.totais.sf_receitas|default:0 }} —
+        Despesas: data de pagamento — CA {{ divergencias.totais.ca_despesas|default:0 }} / SF {{ divergencias.totais.sf_despesas|default:0 }}.
+        Para conferência por grupo (3.01 convênios), use
+        <a href="{% url 'empresa:conta_azul_conferencia_receitas' empresa.pk %}?data_de={{ data_de_str }}&data_ate={{ data_ate_str }}">Receitas SF × CA</a>.
       </p>
       <div class="table-responsive">
         <table class="table table-sm table-hover">

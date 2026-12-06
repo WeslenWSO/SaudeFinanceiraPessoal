@@ -359,19 +359,15 @@ def serializar_sugestao(s: SugestaoConciliacao) -> dict[str, Any]:
 
 
 def _mapa_receitas_sf(empresa, data_de: date, data_ate: date) -> dict[str, dict]:
-    qs = ContaAReceber.objects.filter(
-        empresa=empresa,
-        conta_azul_parcela_id__gt='',
-        data_vencimento__gte=data_de,
-        data_vencimento__lte=data_ate,
-    )
+    from dashboard.conta_azul.conferencia_receitas import _titulos_sf_fluxo_recebidos
+
     mapa: dict[str, dict] = {}
-    for c in qs:
-        mapa[c.conta_azul_parcela_id] = {
-            'valor': c.valor_recebido if c.status == 'pago' and c.valor_recebido else c.valor_a_receber,
-            'status': c.status,
-            'desc': (c.cliente or '')[:70],
-            'data': c.data_recebimento or c.data_vencimento,
+    for pid, info in _titulos_sf_fluxo_recebidos(empresa, data_de, data_ate).items():
+        mapa[pid] = {
+            'valor': info['valor'],
+            'status': 'pago',
+            'desc': info['desc'],
+            'data': data_de,
         }
     return mapa
 
@@ -394,13 +390,31 @@ def _mapa_despesas_sf(empresa, data_de: date, data_ate: date) -> dict[str, dict]
     return mapa
 
 
-def _mapa_receitas_ca(client: ContaAzulClient, data_de: date, data_ate: date) -> dict[str, dict]:
+def _mapa_receitas_ca(
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+    *,
+    empresa=None,
+) -> dict[str, dict]:
+    if empresa is not None:
+        from dashboard.conta_azul.conferencia_receitas import _titulos_ca_recebidos
+
+        mapa: dict[str, dict] = {}
+        for pid, info in _titulos_ca_recebidos(empresa, client, data_de, data_ate).items():
+            mapa[pid] = {
+                'valor': info['valor'],
+                'status': 'pago',
+                'desc': info['desc'],
+                'pago': True,
+            }
+        return mapa
     params = {
         'data_vencimento_de': data_de.isoformat(),
         'data_vencimento_ate': data_ate.isoformat(),
     }
     itens = client.buscar_receitas(**params)
-    mapa: dict[str, dict] = {}
+    mapa = {}
     for it in itens:
         pid = str(it.get('id') or it.get('id_parcela') or '').strip()
         if not pid:
@@ -501,7 +515,7 @@ def montar_divergencias_ca(
     data_ate: date,
 ) -> dict[str, Any]:
     try:
-        ca_rec = _mapa_receitas_ca(client, data_de, data_ate)
+        ca_rec = _mapa_receitas_ca(client, data_de, data_ate, empresa=empresa)
         ca_desp = _mapa_despesas_ca(client, data_de, data_ate)
     except ContaAzulAPIError as exc:
         return {'erro': str(exc), 'linhas': []}
