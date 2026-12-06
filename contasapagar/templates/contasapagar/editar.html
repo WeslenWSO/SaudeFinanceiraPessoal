@@ -112,6 +112,15 @@
                                     </select>
                                 </div>
                             </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="valor_pago" class="form-label">Valor pago</label>
+                                    <input type="text" name="valor_pago" id="valor_pago" class="form-control"
+                                           value="{% if conta.valorPago %}{{ conta.valorPago|floatformat:2 }}{% else %}0,00{% endif %}"
+                                           placeholder="0,00">
+                                    <div class="form-text">Valor que entra no fluxo de caixa (regime de pagamento).</div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="row">
@@ -159,13 +168,20 @@
 
 <script>
 // Formatar valor como moeda brasileira
-document.querySelector('input[name="valor"]').addEventListener('input', function(e) {
-    let value = e.target.value.replace(/\D/g, '');
-    if (value) {
-        value = (parseInt(value) / 100).toFixed(2);
-        e.target.value = value.replace('.', ',');
-    }
-});
+function formatarMoedaInput(el) {
+    el.addEventListener('input', function(e) {
+        let value = e.target.value.replace(/\D/g, '');
+        if (value) {
+            value = (parseInt(value, 10) / 100).toFixed(2);
+            e.target.value = value.replace('.', ',');
+        }
+    });
+}
+formatarMoedaInput(document.querySelector('input[name="valor"]'));
+const valorPagoInput = document.querySelector('input[name="valor_pago"]');
+if (valorPagoInput) {
+    formatarMoedaInput(valorPagoInput);
+}
 
 // Validar datas
 document.querySelector('form').addEventListener('submit', function(e) {

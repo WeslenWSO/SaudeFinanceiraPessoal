@@ -504,6 +504,7 @@ def editar_conta_a_pagar(request, pk):
             categoria_id = request.POST.get('categoria')
             forma_pagamento_id = request.POST.get('forma_pagamento')
             data_pagamento = (request.POST.get('data_pagamento') or '').strip() or None
+            valor_pago_str = request.POST.get('valor_pago')
             conta_banco_id = request.POST.get('conta_banco')
             parcela = request.POST.get('parcela', '1')
             numdoc = request.POST.get('numdoc')
@@ -539,13 +540,16 @@ def editar_conta_a_pagar(request, pk):
             conta.parcela = parcela
             conta.numdoc = numdoc
             conta.rateio = rateio_obj
+            valor_pago = _parse_decimal_br(valor_pago_str, Decimal('0')) or Decimal('0')
+            conta.valorPago = valor_pago
             if data_pagamento:
                 if conta.status != 'cancelado':
                     conta.status = 'pago'
-                if not conta.valorPago or conta.valorPago <= 0:
+                if valor_pago <= 0 and valor > 0:
                     conta.valorPago = Decimal(str(valor))
             elif conta.status == 'pago':
                 conta.status = 'pendente'
+                conta.valorPago = Decimal('0')
             conta.save()
 
             messages.success(request, 'Conta a pagar atualizada com sucesso!')
