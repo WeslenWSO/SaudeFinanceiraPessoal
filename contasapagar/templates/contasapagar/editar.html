@@ -74,13 +74,40 @@
                                     <input type="date" name="data_vencimento" class="form-control" value="{{ conta.dtvenc|date:'Y-m-d' }}" required>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-12">
+                                <h6 class="text-muted border-bottom pb-2 mb-3">Pagamento</h6>
+                            </div>
                             <div class="col-md-4">
                                 <div class="mb-3">
-                                    <label for="forma_pagamento" class="form-label">Cobrança</label>
-                                    <select name="forma_pagamento" class="form-control">
+                                    <label for="data_pagamento" class="form-label">Data de pagamento</label>
+                                    <input type="date" name="data_pagamento" id="data_pagamento" class="form-control"
+                                           value="{{ conta.dtPag|date:'Y-m-d' }}">
+                                    <div class="form-text">Preencha para marcar o título como pago (aparece no fluxo de caixa).</div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="forma_pagamento" class="form-label">Forma de pagamento</label>
+                                    <select name="forma_pagamento" id="forma_pagamento" class="form-control">
                                         <option value="">Selecione uma forma...</option>
                                         {% for forma in formas_pagamento %}
                                         <option value="{{ forma.id }}" {% if forma.id == conta.cobranca_id %}selected{% endif %}>{{ forma.descricao }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="conta_banco" class="form-label">Caixa ou banco pago</label>
+                                    <select name="conta_banco" id="conta_banco" class="form-control">
+                                        <option value="">Selecione...</option>
+                                        {% for cb in contas_bancarias %}
+                                        <option value="{{ cb.id }}" {% if cb.id == conta.conta_banco_id %}selected{% endif %}>
+                                            {% if cb.tipo == 'CAIXA' %}Caixa — {% endif %}{{ cb.banco.nome }} - {{ cb.descricao }}
+                                        </option>
                                         {% endfor %}
                                     </select>
                                 </div>

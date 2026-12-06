@@ -503,6 +503,8 @@ def editar_conta_a_pagar(request, pk):
             data_vencimento = request.POST.get('data_vencimento')
             categoria_id = request.POST.get('categoria')
             forma_pagamento_id = request.POST.get('forma_pagamento')
+            data_pagamento = (request.POST.get('data_pagamento') or '').strip() or None
+            conta_banco_id = request.POST.get('conta_banco')
             parcela = request.POST.get('parcela', '1')
             numdoc = request.POST.get('numdoc')
             rateio_obj = _regra_rateio_from_post(request, empresa_id)
@@ -515,22 +517,35 @@ def editar_conta_a_pagar(request, pk):
             if categoria_id:
                 categoria = Categoria.objects.get(id=categoria_id, empresa_id=empresa_id)
 
-            # Buscar cobrança
+            # Buscar cobrança (forma de pagamento)
             forma_pagamento = None
             if forma_pagamento_id:
                 forma_pagamento = Cobranca.objects.get(id=forma_pagamento_id)
+
+            if conta_banco_id:
+                conta.conta_banco = ContaBancaria.objects.get(
+                    id=conta_banco_id, empresa_id=empresa_id,
+                )
 
             # Atualizar conta a pagar
             conta.fornecedor = fornecedor
             conta.descricao = descricao
             conta.valorDoc = valor
-            conta.dtEmissao = data_emissao
+            conta.dtEmissao = data_emissao or None
             conta.dtvenc = data_vencimento
             conta.categoria = categoria
             conta.cobranca = forma_pagamento
+            conta.dtPag = data_pagamento
             conta.parcela = parcela
             conta.numdoc = numdoc
             conta.rateio = rateio_obj
+            if data_pagamento:
+                if conta.status != 'cancelado':
+                    conta.status = 'pago'
+                if not conta.valorPago or conta.valorPago <= 0:
+                    conta.valorPago = Decimal(str(valor))
+            elif conta.status == 'pago':
+                conta.status = 'pendente'
             conta.save()
 
             messages.success(request, 'Conta a pagar atualizada com sucesso!')
@@ -544,11 +559,16 @@ def editar_conta_a_pagar(request, pk):
     categorias = Categoria.objects.filter(empresa_id=empresa_id)
     formas_pagamento = Cobranca.objects.all()
 
+    contas_bancarias = ContaBancaria.objects.filter(
+        empresa_id=empresa_id, status='A',
+    ).select_related('banco').order_by('tipo', 'descricao')
+
     context = {
         'conta': conta,
         'fornecedores': fornecedores,
         'categorias': categorias,
         'formas_pagamento': formas_pagamento,
+        'contas_bancarias': contas_bancarias,
         'regras_rateio': RegraRateio.objects.filter(empresa_id=empresa_id).order_by('nomedaregra'),
     }
 
