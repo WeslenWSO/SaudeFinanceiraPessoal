@@ -34,6 +34,11 @@ from dashboard.conta_azul.conferencia_receitas import (
     conferir_convenios_grupo_mes,
     conferir_receitas_mes,
 )
+from dashboard.conta_azul.varredura_receitas import (
+    aplicar_correcoes_locais_receitas,
+    invalidar_cache_ca_recebidos,
+    varredura_receitas_mes,
+)
 from dashboard.conta_azul.config import gravar_tokens, limpar_tokens, obter_ou_criar_config
 from dashboard.conta_azul.oauth import (
     BOOKMARKLET_CONTA_AZUL,
@@ -695,11 +700,62 @@ def conta_azul_conferencia_receitas(request, pk):
 
     if request.method == 'POST' and request.POST.get('acao') == 'alinhar_baixas':
         stats = alinhar_baixas_fluxo_car_ca(empresa, data_de, data_ate)
+        invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
         messages.success(
             request,
             f'Baixas ajustadas: {stats["ajustados"]} '
             f'(candidatos {stats["candidatos"]}, multi-baixa ignorados {stats["ignorados_multi_baixa"]}).',
         )
+        return redirect(
+            f"{reverse('empresa:conta_azul_conferencia_receitas', kwargs={'pk': pk})}"
+            f'?data_de={data_de.isoformat()}&data_ate={data_ate.isoformat()}'
+        )
+
+    varredura_resultado = None
+    if request.method == 'POST' and request.POST.get('acao') == 'varredura':
+        if not config.tem_refresh_token():
+            messages.error(request, 'Conecte o Conta Azul antes da varredura.')
+        else:
+            try:
+                somente_local = request.POST.get('somente_local') == '1'
+                if somente_local:
+                    loc = aplicar_correcoes_locais_receitas(empresa, data_de, data_ate)
+                    invalidar_cache_ca_recebidos(empresa, data_de, data_ate)
+                    varredura_resultado = {'locais': loc, 'somente_local': True}
+                    al = loc.get('alinhar') or {}
+                    rc = loc.get('reconciliar') or {}
+                    co = loc.get('consolidar') or {}
+                    messages.success(
+                        request,
+                        f'Correções locais: {al.get("ajustados", 0)} baixa(s) alinhada(s), '
+                        f'{rc.get("ajustados", 0)} reconciliada(s), '
+                        f'{co.get("consolidados", 0)} consolidada(s) (multi-baixa).',
+                    )
+                else:
+                    varredura_resultado = varredura_receitas_mes(
+                        empresa,
+                        data_de=data_de,
+                        data_ate=data_ate,
+                        reimportar_ca=True,
+                    )
+                    if varredura_resultado.get('erro'):
+                        messages.error(request, varredura_resultado['erro'])
+                    else:
+                        imp = varredura_resultado.get('import') or {}
+                        loc = varredura_resultado.get('locais') or {}
+                        al = loc.get('alinhar') or {}
+                        dif_a = varredura_resultado.get('dif_antes')
+                        dif_d = varredura_resultado.get('dif_depois')
+                        messages.success(
+                            request,
+                            f'Varredura concluída. CAR: {imp.get("atualizados", 0)} atualizados, '
+                            f'{imp.get("criados", 0)} criados. Baixas corrigidas: {al.get("ajustados", 0)}. '
+                            f'Dif. CA−fluxo: R$ {dif_a:,.2f} → R$ {dif_d:,.2f}.'
+                            if dif_a is not None and dif_d is not None
+                            else 'Varredura concluída.',
+                        )
+            except ContaAzulAPIError as exc:
+                messages.error(request, str(exc))
         return redirect(
             f"{reverse('empresa:conta_azul_conferencia_receitas', kwargs={'pk': pk})}"
             f'?data_de={data_de.isoformat()}&data_ate={data_ate.isoformat()}'

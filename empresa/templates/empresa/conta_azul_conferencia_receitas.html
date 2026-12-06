@@ -171,17 +171,43 @@
   </div>
   {% endif %}
 
-  <form method="post" class="card shadow-sm">
+  <div class="card shadow-sm mb-3">
+    <div class="card-header fw-semibold">Varredura e correção</div>
     <div class="card-body d-flex flex-wrap gap-2 align-items-center">
-      {% csrf_token %}
-      <input type="hidden" name="acao" value="sincronizar">
-      <input type="hidden" name="data_de" value="{{ data_de|date:'Y-m-d' }}">
-      <input type="hidden" name="data_ate" value="{{ data_ate|date:'Y-m-d' }}">
-      <button type="submit" class="btn btn-success" {% if not config.tem_refresh_token %}disabled{% endif %}>
-        Reimportar receitas do CA (data recebimento)
-      </button>
+      <form method="post" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="varredura">
+        <input type="hidden" name="data_de" value="{{ data_de|date:'Y-m-d' }}">
+        <input type="hidden" name="data_ate" value="{{ data_ate|date:'Y-m-d' }}">
+        <button type="submit" class="btn btn-primary" {% if not config.tem_refresh_token %}disabled{% endif %}
+                onclick="return confirm('Reimporta o mês do Conta Azul e corrige baixas no SF. Pode levar 1–2 minutos. Continuar?');">
+          Varredura completa (CA + baixas)
+        </button>
+      </form>
+      <form method="post" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="varredura">
+        <input type="hidden" name="somente_local" value="1">
+        <input type="hidden" name="data_de" value="{{ data_de|date:'Y-m-d' }}">
+        <input type="hidden" name="data_ate" value="{{ data_ate|date:'Y-m-d' }}">
+        <button type="submit" class="btn btn-outline-primary">
+          Só corrigir baixas (sem API)
+        </button>
+      </form>
+      <form method="post" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="sincronizar">
+        <input type="hidden" name="data_de" value="{{ data_de|date:'Y-m-d' }}">
+        <input type="hidden" name="data_ate" value="{{ data_ate|date:'Y-m-d' }}">
+        <button type="submit" class="btn btn-outline-success btn-sm" {% if not config.tem_refresh_token %}disabled{% endif %}>
+          Reimportar em segundo plano
+        </button>
+      </form>
+      <span class="small text-muted">
+        Use <strong>Varredura completa</strong> para fechar a diferença (jan/26: baixa fora do mês, título só no CA, valor desatualizado).
+      </span>
     </div>
-  </form>
+  </div>
   {% endif %}
 </div>
 {% endblock %}
