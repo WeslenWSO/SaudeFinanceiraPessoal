@@ -12,7 +12,7 @@ from dashboard.conta_azul.conferencia_receitas import (
     conferir_receitas_mes,
 )
 from dashboard.conta_azul.varredura_receitas import invalidar_cache_ca_recebidos
-from dashboard.conta_azul.sync import _params_busca_receitas
+from dashboard.conta_azul.sync import _janelas_vencimento_busca_receitas_pagamento
 from empresa.models import Empresa
 
 
@@ -77,10 +77,15 @@ class Command(BaseCommand):
             self.stdout.write(f'  Ref − CA todos (API):         R$ {ref_val - r["total_ca"]:>14,.2f}')
             self.stdout.write(f'  Ref − CA tipo R:              R$ {ref_val - r["total_ca_tipo_r"]:>14,.2f}')
 
-        params = _params_busca_receitas(data_de, data_ate, por_recebimento=True)
         self.stdout.write('')
-        self.stdout.write(f'  Parâmetros API vencimento: {params.get("data_vencimento_de")} .. {params.get("data_vencimento_ate")}')
-        self.stdout.write(f'  Parâmetros API pagamento:  {params.get("data_pagamento_de")} .. {params.get("data_pagamento_ate")}')
+        self.stdout.write('  Janelas vencimento (busca dupla):')
+        for i, (vd, va) in enumerate(
+            _janelas_vencimento_busca_receitas_pagamento(data_de, data_ate), 1
+        ):
+            self.stdout.write(f'    {i}. {vd.isoformat()} .. {va.isoformat()}')
+        self.stdout.write(
+            f'  Pagamento: {data_de.isoformat()} .. {data_ate.isoformat()}'
+        )
 
         try:
             client = ContaAzulClient.para_empresa(empresa)

@@ -23,7 +23,6 @@ from dashboard.conta_azul.conferencia_grupos import (
 from dashboard.conta_azul.sync import (
     _data_pagamento_item,
     _item_financeiro_pago,
-    _params_busca_receitas,
     _valor_pago_item,
 )
 from fluxo_de_caixa.services.montar_fluxo_mensal import (
@@ -69,6 +68,7 @@ def _categorias_grupo_prefixo(empresa, prefixo: str) -> list[Categoria]:
 
 
 _CACHE_CA_RECEBIDOS_SEC = 300
+_LIMITE_DETALHE_CONFERENCIA_CA = 100
 
 
 def _titulos_ca_recebidos(
@@ -82,26 +82,34 @@ def _titulos_ca_recebidos(
     """Parcelas recebidas no período (API — filtro data pagamento/recebimento)."""
     from django.core.cache import cache
 
-    cache_key = f'ca_recebidos:{empresa.pk}:{data_de}:{data_ate}'
+    cache_key = f'ca_recebidos:v2:{empresa.pk}:{data_de}:{data_ate}'
     if usar_cache:
         em_cache = cache.get(cache_key)
         if em_cache is not None:
             return em_cache
 
+    from dashboard.conta_azul.sync import (
+        _enriquecer_item_receita,
+        _precisa_detalhe_parcela_data_pagamento,
+        buscar_receitas_recebidas_periodo,
+    )
+
     cache_cat = _mapa_categorias_ca(empresa)
-    params = _params_busca_receitas(data_de, data_ate, por_recebimento=True)
-    itens = client.buscar_receitas(**params)
+    itens = buscar_receitas_recebidas_periodo(client, data_de, data_ate)
+    cache_parcelas: dict[str, dict] = {}
+    detalhes_buscados = 0
     mapa: dict[str, dict] = {}
     for item in itens:
         pid = str(item.get('id') or item.get('id_parcela') or '').strip()
         if not pid or not _item_financeiro_pago(item):
             continue
+        if _precisa_detalhe_parcela_data_pagamento(item) and detalhes_buscados < _LIMITE_DETALHE_CONFERENCIA_CA:
+            item = _enriquecer_item_receita(client, item, cache_parcelas)
+            detalhes_buscados += 1
         v = _valor_pago_item(item)
         if v <= 0:
             continue
         data_pg = _data_pagamento_item(item, data_de)
-        if data_pg is not None and not (data_de <= data_pg <= data_ate):
-            continue
         grupo = _grupo_do_item_ca(empresa, item, cache_cat)
         cat_nome = _categoria_nome_item_ca(empresa, item, cache_cat)
         cat_obj = None

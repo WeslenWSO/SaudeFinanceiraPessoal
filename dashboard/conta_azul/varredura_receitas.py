@@ -103,6 +103,7 @@ def equalizar_fluxo_tipo_r_com_ca(
 
 
 def invalidar_cache_ca_recebidos(empresa, data_de: date, data_ate: date) -> None:
+    cache.delete(f'ca_recebidos:v2:{empresa.pk}:{data_de}:{data_ate}')
     cache.delete(f'ca_recebidos:{empresa.pk}:{data_de}:{data_ate}')
 
 

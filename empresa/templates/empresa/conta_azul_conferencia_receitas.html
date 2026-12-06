@@ -59,11 +59,11 @@
     <div class="col-md-6">
       <div class="card border-success h-100">
         <div class="card-body">
-          <div class="text-muted small">Conta Azul — recebidos (categoria <strong>R</strong>, data recebimento)</div>
+          <div class="text-muted small">Conta Azul — <strong>Realizado</strong> (recebidos no mês, data recebimento — API)</div>
           {% if conferencia.ca_ok %}
-          <div class="fs-4 fw-bold text-success">R$ {{ conferencia.total_ca_tipo_r|floatformat:2 }}</div>
+          <div class="fs-4 fw-bold text-success">R$ {{ conferencia.total_ca|floatformat:2 }}</div>
           <div class="small text-muted mt-1">
-            Todos recebidos no mês (API): <strong>R$ {{ conferencia.total_ca|floatformat:2 }}</strong>
+            Tipo <strong>R</strong> (comparável ao fluxo RECEITA): <strong>R$ {{ conferencia.total_ca_tipo_r|floatformat:2 }}</strong>
             {% if conferencia.total_ca_fora_tipo_r %}
             · fora tipo R: R$ {{ conferencia.total_ca_fora_tipo_r|floatformat:2 }}
             {% endif %}
@@ -139,9 +139,9 @@
         </tbody>
       </table>
       <p class="text-muted mb-0 mt-2">
-        Se o CA no sistema (~R$ {{ conferencia.total_ca|floatformat:2 }}) ficar abaixo do relatório (~R$ 544.544,07),
-        costuma faltar parcela com <strong>vencimento após o mês</strong> recebida no mês — a busca na API foi ajustada.
-        Clique <strong>Comparar</strong> de novo (cache 5 min).
+        O valor grande acima deve bater com o relatório <strong>Realizado</strong> do CA (ex.: R$ 544.544,07 em jan/26).
+        A busca usa <strong>duas janelas de vencimento</strong> + detalhe de parcela quando falta data/valor.
+        Clique <strong>Comparar</strong> de novo após o deploy (cache 5 min).
       </p>
     </div>
   </div>

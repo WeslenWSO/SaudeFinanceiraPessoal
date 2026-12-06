@@ -106,6 +106,54 @@ def _janela_vencimento_busca_com_pagamento(data_de: date, data_ate: date) -> tup
     venc_de = venc_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1)
     return venc_de, venc_ate
 
+
+def _janelas_vencimento_busca_receitas_pagamento(
+    data_de: date,
+    data_ate: date,
+) -> list[tuple[date, date]]:
+    """
+    Duas janelas (máx. 365 dias cada) para não perder recebimentos no mês:
+    vencimento futuro (recebido antes do venc.) e vencimento antigo (quitação atrasada).
+    """
+    if data_ate < data_de:
+        data_de, data_ate = data_ate, data_de
+    return [
+        _janela_vencimento_busca_com_pagamento(data_de, data_ate),
+        (
+            data_ate - timedelta(days=MAX_DIAS_JANELA_VENCIMENTO_CA_API - 1),
+            data_ate,
+        ),
+    ]
+
+
+def buscar_receitas_recebidas_periodo(
+    client: ContaAzulClient,
+    data_de: date,
+    data_ate: date,
+) -> list[dict]:
+    """União de buscas na API — recebidos entre data_de e data_ate (regime de caixa)."""
+    if data_ate < data_de:
+        data_de, data_ate = data_ate, data_de
+    params_base = {
+        'data_pagamento_de': data_de.isoformat(),
+        'data_pagamento_ate': data_ate.isoformat(),
+        'pagina': 1,
+        'tamanho_pagina': 100,
+    }
+    por_id: dict[str, dict] = {}
+    for venc_de, venc_ate in _janelas_vencimento_busca_receitas_pagamento(data_de, data_ate):
+        params = {
+            **params_base,
+            'data_vencimento_de': venc_de.isoformat(),
+            'data_vencimento_ate': venc_ate.isoformat(),
+        }
+        for item in client.buscar_receitas(**params):
+            pid = str(item.get('id') or item.get('id_parcela') or '').strip()
+            if pid:
+                por_id[pid] = item
+    return list(por_id.values())
+
+
 STATUS_DESPESA_MAP = {
     'EM_ABERTO': 'pendente',
     'PAGO': 'pago',
@@ -409,6 +457,22 @@ def _item_receita_pago(item: dict) -> bool:
 def _precisa_detalhe_parcela(item: dict) -> bool:
     """Busca detalhe só para NSU em títulos já pagos (forma de pagamento vem da categoria/descrição)."""
     return _item_receita_pago(item) and not _nsu_receita_item(item)
+
+
+def _precisa_detalhe_parcela_data_pagamento(item: dict) -> bool:
+    """Detalhe quando o resumo da busca não traz data/valor de baixa (conferência com o Realizado)."""
+    if not _item_financeiro_pago(item):
+        return False
+    if not _parse_data(
+        item.get('data_pagamento') or item.get('data_baixa') or item.get('data_recebimento')
+    ) and not _data_pagamento_de_baixas(item):
+        return True
+    if not _tem_composicao_baixa(item):
+        vp = _valor_pago_item(item)
+        bruto = _valor_bruto_pago_item(item)
+        if bruto > 0 and vp > 0 and abs(bruto - vp) > Decimal('0.02'):
+            return True
+    return False
 
 
 def _precisa_detalhe_parcela_despesa(item: dict) -> bool:
@@ -1201,9 +1265,12 @@ def importar_receitas(
     somente_recebidos: bool = False,
 ) -> dict:
     stats = {'criados': 0, 'atualizados': 0, 'erros': 0, 'ignorados_nao_recebidos': 0}
-    params = _params_busca_receitas(data_de, data_ate, por_recebimento=por_recebimento)
     try:
-        itens = client.buscar_receitas(**params)
+        if por_recebimento:
+            itens = buscar_receitas_recebidas_periodo(client, data_de, data_ate)
+        else:
+            params = _params_busca_receitas(data_de, data_ate, por_recebimento=False)
+            itens = client.buscar_receitas(**params)
     except ContaAzulAPIError as exc:
         return {**stats, 'erro': str(exc)}
 

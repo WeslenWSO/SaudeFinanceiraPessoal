@@ -5,6 +5,7 @@ from django.test import SimpleTestCase
 from dashboard.conta_azul.sync import (
     MAX_DIAS_JANELA_VENCIMENTO_CA_API,
     _janela_vencimento_busca_com_pagamento,
+    _janelas_vencimento_busca_receitas_pagamento,
     _params_busca_despesas,
     _params_busca_receitas,
 )
@@ -32,3 +33,11 @@ class ContaAzulParamsBuscaTest(SimpleTestCase):
         venc_de = date.fromisoformat(params['data_vencimento_de'])
         venc_ate = date.fromisoformat(params['data_vencimento_ate'])
         self.assertLessEqual((venc_ate - venc_de).days + 1, 365)
+
+    def test_duas_janelas_busca_receitas(self):
+        de, ate = date(2026, 1, 1), date(2026, 1, 31)
+        janelas = _janelas_vencimento_busca_receitas_pagamento(de, ate)
+        self.assertEqual(len(janelas), 2)
+        for venc_de, venc_ate in janelas:
+            self.assertLessEqual((venc_ate - venc_de).days + 1, 365)
+        self.assertEqual(janelas[1][1], ate)
