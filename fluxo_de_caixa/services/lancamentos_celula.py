@@ -6,7 +6,7 @@ from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.urls import reverse
 
 from contasapagar.models import ContasaPagar
@@ -201,6 +201,7 @@ def listar_lancamentos_celula_fluxo(
     *,
     periodo_inicio: date | None = None,
     periodo_fim: date | None = None,
+    busca_descricao: str | None = None,
 ) -> dict:
     """
     Retorna linhas detalhadas + total (mesma regra do montar_fluxo_mensal).
@@ -213,6 +214,7 @@ def listar_lancamentos_celula_fluxo(
     else:
         di, df = _intervalo_mes(ano, mes)
     linhas: list[dict] = []
+    termo_busca = (busca_descricao or '').strip()
 
     if bloco in ('receita', 'estorno'):
         baixas = (
@@ -225,6 +227,11 @@ def listar_lancamentos_celula_fluxo(
             .select_related('conta_a_receber', 'conta_a_receber__categoria')
             .order_by('data_recebimento', 'id')
         )
+        if termo_busca:
+            baixas = baixas.filter(
+                Q(conta_a_receber__cliente__icontains=termo_busca)
+                | Q(conta_a_receber__doc__icontains=termo_busca)
+            )
         for b in baixas:
             car = b.conta_a_receber
             linhas.append({
@@ -251,6 +258,10 @@ def listar_lancamentos_celula_fluxo(
             .filter(n_baixas=0)
             .order_by('data_recebimento', 'id')
         )
+        if termo_busca:
+            cars = cars.filter(
+                Q(cliente__icontains=termo_busca) | Q(doc__icontains=termo_busca)
+            )
         for car in cars:
             v = car.valor_recebido if car.valor_recebido is not None else (car.valor_a_receber or Decimal('0'))
             linhas.append({
@@ -278,6 +289,13 @@ def listar_lancamentos_celula_fluxo(
             .select_related('fornecedor', 'categoria')
             .order_by('dtPag', 'id')
         )
+        if termo_busca:
+            caps = caps.filter(
+                Q(descricao__icontains=termo_busca)
+                | Q(numdoc__icontains=termo_busca)
+                | Q(fornecedor__razao__icontains=termo_busca)
+                | Q(fornecedor__nome_fantasia__icontains=termo_busca)
+            )
         for cap in caps:
             forn = ''
             if cap.fornecedor_id:

@@ -47,6 +47,12 @@
           <input type="date" class="form-control form-control-sm" id="filtro-data-fim" name="data_fim"
                  value="{% if periodo_personalizado %}{{ filtro_data_fim }}{% endif %}">
         </div>
+        <div class="col-12 col-md-4">
+          <label for="filtro-busca-descricao" class="form-label small mb-0">Descrição</label>
+          <input type="search" class="form-control form-control-sm" id="filtro-busca-descricao" name="busca"
+                 value="{{ busca_descricao }}" placeholder="Ex.: PAPEL, HELIO, 1/3" autocomplete="off">
+          <div class="form-text">Filtra descrição, documento ou fornecedor/cliente.</div>
+        </div>
         <div class="col-12 col-md-4 d-flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter"></i> Filtrar</button>
           <a class="btn btn-outline-secondary btn-sm"
@@ -65,6 +71,9 @@
     <div class="card-body py-2 d-flex flex-wrap gap-3 small">
       <span><strong>{{ resultado.qtd }}</strong> lançamento(s)</span>
       <span>Total: <strong>R$ {{ resultado.total|moeda_br }}</strong></span>
+      {% if busca_descricao %}
+      <span class="text-muted">Filtro descrição: <strong>{{ busca_descricao }}</strong></span>
+      {% endif %}
       {% if link_lista_externa %}
       <a href="{{ link_lista_externa }}" class="ms-auto">Abrir na listagem completa</a>
       {% endif %}
@@ -89,6 +98,7 @@
       <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
       <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
       {% endif %}
+      {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
       <button type="submit" class="btn btn-outline-warning btn-sm">
         <i class="fas fa-exchange-alt"></i> Tirar da despesa (transferência CA)
       </button>
@@ -105,6 +115,7 @@
       <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
       <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
       {% endif %}
+      {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
       <button type="submit" class="btn btn-outline-danger btn-sm">
         <i class="fas fa-ban"></i> Cancelar no SF (ausente no CA)
       </button>
@@ -196,6 +207,7 @@
         <input type="hidden" name="data_inicio" value="{{ filtro_data_inicio }}">
         <input type="hidden" name="data_fim" value="{{ filtro_data_fim }}">
         {% endif %}
+        {% if busca_descricao %}<input type="hidden" name="busca" value="{{ busca_descricao }}">{% endif %}
         <div class="modal-body">
           <div id="selecionadosInfoFluxo"></div>
           <div class="mb-3">

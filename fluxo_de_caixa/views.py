@@ -94,6 +94,7 @@ def _url_lancamentos_celula(
     *,
     periodo_inicio: date | None = None,
     periodo_fim: date | None = None,
+    busca_descricao: str = '',
 ) -> str:
     q = {
         'ano': ano,
@@ -104,6 +105,9 @@ def _url_lancamentos_celula(
     if periodo_inicio and periodo_fim:
         q['data_inicio'] = periodo_inicio.isoformat()
         q['data_fim'] = periodo_fim.isoformat()
+    texto = (busca_descricao or '').strip()
+    if texto:
+        q['busca'] = texto
     return reverse('fluxo_de_caixa:lancamentos_celula') + '?' + urlencode(q)
 
 
@@ -155,11 +159,13 @@ def lancamentos_celula(request):
     elif categoria.tipo != BLOCO_TIPO_CAP.get(bloco):
         raise Http404('Categoria não pertence a este bloco')
 
+    busca_descricao = (params.get('busca') or '').strip()
     periodo_inicio, periodo_fim, periodo_personalizado = _periodo_lancamentos_celula(params)
     voltar_url = _url_lancamentos_celula(
         ano, mes, categoria_id, bloco,
         periodo_inicio=periodo_inicio,
         periodo_fim=periodo_fim,
+        busca_descricao=busca_descricao,
     )
 
     if request.method == 'POST':
@@ -217,6 +223,7 @@ def lancamentos_celula(request):
         empresa, ano, mes, categoria_id, bloco,
         periodo_inicio=periodo_inicio,
         periodo_fim=periodo_fim,
+        busca_descricao=busca_descricao,
     )
     di, df = resultado['data_inicio'], resultado['data_fim']
     categoria_label = f'{categoria.classificacao} {categoria.nome}'.strip()
@@ -227,7 +234,7 @@ def lancamentos_celula(request):
 
     if bloco in ('receita', 'estorno'):
         legenda = 'recebido no mês'
-        q = {
+        q_lista = {
             'categoria': categoria_id,
             'data_inicio': '2000-01-01',
             'data_fim': df.isoformat(),
@@ -236,10 +243,10 @@ def lancamentos_celula(request):
             'status': 'pago',
             'per_page': '100',
         }
-        link_externa = reverse('contasareceber:crlistar') + '?' + urlencode(q)
+        link_externa = reverse('contasareceber:crlistar')
     else:
         legenda = 'pago no mês (data pagamento)'
-        q = {
+        q_lista = {
             'categoria': categoria_id,
             'filtro_data': 'pagamento',
             'data_inicio': di.isoformat(),
@@ -247,7 +254,10 @@ def lancamentos_celula(request):
             'status': 'pago',
             'per_page': '100',
         }
-        link_externa = reverse('contasapagar:listaAPagar') + '?' + urlencode(q)
+        link_externa = reverse('contasapagar:listaAPagar')
+    if busca_descricao:
+        q_lista['search'] = busca_descricao
+    link_externa += '?' + urlencode(q_lista)
 
     return render(
         request,
@@ -270,6 +280,7 @@ def lancamentos_celula(request):
             'legenda_regime': legenda,
             'link_lista_externa': link_externa,
             'tipo_categoria_bloco': tipo_categoria_para_bloco(bloco),
+            'busca_descricao': busca_descricao,
             'lancamentos_query': request.GET.urlencode(),
         },
     )
