@@ -25,6 +25,11 @@
                             </a>
                         </div>
                         {% if modo != 'completo' %}
+                        <a href="{% url 'empresa:conta_azul_sincronizar' empresa.pk %}"
+                           class="btn btn-outline-success btn-sm"
+                           title="Sincronizar receitas do Conta Azul (data de recebimento). Para uma categoria: clique no valor na planilha.">
+                            <i class="fas fa-cloud-download-alt"></i> <span class="fluxo-btn-label">Importar CA</span>
+                        </a>
                         <div class="btn-group btn-group-sm" role="group" id="fluxoFiltroBloco" aria-label="Filtrar blocos na grade">
                             <button type="button" class="btn btn-outline-secondary" id="fluxoSomenteDespesas" aria-pressed="false"
                                     title="Ocultar receitas (TIPO R) e mostrar só despesas, investimentos e totais">
