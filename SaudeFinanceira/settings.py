@@ -177,6 +177,7 @@ INSTALLED_APPS = [
     'estoque',
     'inventario',
     'orcamento_compra',
+    'escala',
 
 
 

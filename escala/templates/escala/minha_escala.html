@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  .cal td { height: 92px; vertical-align: top; width: 14.28%; font-size: .85rem; }
+  .cal td.fora { background: #f8f9fa; color: #adb5bd; }
+  .cal td.hoje { outline: 2px solid #0d6efd; outline-offset: -2px; }
+  .cal .num { font-weight: 600; }
+</style>
+<div class="container-fluid px-4 py-3" style="max-width: 1100px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0"><i class="fas fa-calendar-user me-2"></i>Minha escala</h1>
+    {% if gestor %}<a href="{% url 'escala:semanal' %}" class="btn btn-outline-secondary btn-sm">Escala de todos</a>{% endif %}
+  </div>
+  {% include 'parcial/_messages.html' %}
+
+  {% for item in quadros %}
+  {% with q=item.quadro %}
+  <div class="card shadow-sm mb-3">
+    <div class="card-header bg-white">
+      <strong>{{ q.funcionario.nome }}</strong>
+      <span class="text-muted small ms-2">{{ q.funcionario.setor }}{% if q.funcionario.cargo %} · {{ q.funcionario.cargo }}{% endif %} · {{ q.funcionario.empresa }}</span>
+      <span class="float-end small">Semana: <strong>{{ q.total_semana|default:"—" }}</strong></span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered mb-0 text-center align-middle">
+        <thead class="table-light"><tr><th></th>{% for d in dias_curtos %}<th>{{ d }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for linha in q.linhas %}
+          <tr><td class="text-start small text-muted">{{ linha.rotulo }}</td>{% for v in linha.valores %}<td>{{ v|time:"H:i"|default:"" }}</td>{% endfor %}</tr>
+          {% endfor %}
+          <tr class="table-light fw-semibold"><td class="text-start">Horas</td>{% for t in q.totais %}<td>{{ t }}</td>{% endfor %}</tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <a class="btn btn-sm btn-outline-secondary" href="?ano={{ ano_ant }}&mes={{ mes_ant }}">&larr;</a>
+      <strong>{{ mes_nome }} de {{ ano }}</strong>
+      <a class="btn btn-sm btn-outline-secondary" href="?ano={{ ano_prox }}&mes={{ mes_prox }}">&rarr;</a>
+    </div>
+    <table class="table table-bordered mb-0 cal">
+      <thead class="table-light"><tr>{% for d in dias_curtos %}<th class="text-center">{{ d }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for semana in item.semanas %}
+        <tr>
+          {% for c in semana %}
+          <td class="{% if not c.do_mes %}fora{% endif %}{% if c.hoje %} hoje{% endif %}">
+            <div class="num">{{ c.data.day }}</div>
+            {% if c.do_mes %}
+              {% if c.jornada %}
+              <div>{{ c.jornada.entrada|time:"H:i" }}–{% if c.jornada.saida_intervalo %}{{ c.jornada.saida_intervalo|time:"H:i" }}</div>
+              <div>{{ c.jornada.retorno_intervalo|time:"H:i" }}–{% endif %}{{ c.jornada.saida|time:"H:i" }}</div>
+              <div class="small text-muted">{{ c.jornada.total }}</div>
+              {% else %}
+              <div class="text-muted small">Folga</div>
+              {% endif %}
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endwith %}
+  {% empty %}
+  <div class="alert alert-info">
+    Seu login ainda não está vinculado a um funcionário. Peça ao gestor para vincular seu usuário no cadastro da escala.
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

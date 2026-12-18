@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<div class="container-fluid px-4 py-3" style="max-width: 1100px;">
+  <h1 class="h4 mb-3">{% if object %}Editar escala — {{ object.nome }}{% else %}Novo funcionário{% endif %}</h1>
+  {% include 'parcial/_messages.html' %}
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="card shadow-sm p-4 mb-3">
+      <div class="row g-3">
+        <div class="col-md-5">
+          <label class="form-label" for="{{ form.nome.id_for_label }}">Nome</label>
+          {{ form.nome }}
+          {% for e in form.nome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="{{ form.setor.id_for_label }}">Setor</label>
+          {{ form.setor }}
+          <div class="form-text">{{ form.setor.help_text }}</div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="{{ form.cargo.id_for_label }}">Cargo</label>
+          {{ form.cargo }}
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="{{ form.telefone.id_for_label }}">Telefone</label>
+          {{ form.telefone }}
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="{{ form.usuario.id_for_label }}">Usuário de login</label>
+          {{ form.usuario }}
+          <div class="form-text">{{ form.usuario.help_text }}</div>
+        </div>
+        <div class="col-md-3 d-flex align-items-end">
+          <div class="form-check">
+            {{ form.ativo }}
+            <label class="form-check-label" for="{{ form.ativo.id_for_label }}">Ativo</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <strong>Horários da semana</strong>
+        <span class="small text-muted">Total: <strong id="total-semana">—</strong></span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0 align-middle text-center" id="grade-jornada">
+          <thead class="table-light">
+            <tr>
+              <th class="text-start"></th>
+              {% for d in dias_forms %}
+              <th>{{ d.nome }}
+                {% if not forloop.first %}
+                <button type="button" class="btn btn-link btn-sm p-0 ms-1 copiar" data-dia="{{ d.dia }}" title="Copiar o dia anterior">
+                  <i class="fas fa-clone"></i>
+                </button>
+                {% endif %}
+              </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for campo in campos %}
+            <tr>
+              <td class="text-start small text-muted">{% cycle 'Entrada' 'Saída intervalo' 'Retorno' 'Saída' %}</td>
+              {% for d in dias_forms %}
+              <td>{% for f in d.form %}{% if f.name == campo %}{{ f }}{% endif %}{% endfor %}</td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+            <tr class="table-light fw-semibold">
+              <td class="text-start">Horas</td>
+              {% for d in dias_forms %}<td class="total-dia" data-dia="{{ d.dia }}"></td>{% endfor %}
+            </tr>
+            <tr>
+              <td></td>
+              {% for d in dias_forms %}
+              <td>{% for e in d.form.non_field_errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</td>
+              {% endfor %}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card-body py-2 small text-muted">
+        Deixe o dia em branco para folga. Sem intervalo? Preencha só entrada e saída.
+      </div>
+    </div>
+
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Salvar</button>
+      <a href="{% url 'escala:semanal' %}" class="btn btn-outline-secondary">Voltar</a>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  const campos = ['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'];
+  const el = (dia, c) => document.querySelector(`[name="d${dia}-${c}"]`);
+  const min = v => { if (!v) return null; const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+  const dif = (a, b) => (a == null || b == null) ? 0 : ((b - a + 1440) % 1440);
+  const fmt = t => t ? String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') : '';
+
+  function recalcular() {
+    let semana = 0;
+    for (let dia = 0; dia < 7; dia++) {
+      const [e, si, ri, s] = campos.map(c => min(el(dia, c).value));
+      const t = (si != null && ri != null) ? dif(e, si) + dif(ri, s) : dif(e, s);
+      semana += t;
+      document.querySelector(`.total-dia[data-dia="${dia}"]`).textContent = fmt(t);
+    }
+    document.getElementById('total-semana').textContent = fmt(semana) || '—';
+  }
+
+  document.querySelectorAll('#grade-jornada input').forEach(i => i.addEventListener('input', recalcular));
+  document.querySelectorAll('.copiar').forEach(btn => btn.addEventListener('click', () => {
+    const dia = Number(btn.dataset.dia);
+    campos.forEach(c => { el(dia, c).value = el(dia - 1, c).value; });
+    recalcular();
+  }));
+  recalcular();
+})();
+</script>
+{% endblock %}

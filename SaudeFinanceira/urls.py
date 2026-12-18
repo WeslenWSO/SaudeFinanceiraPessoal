@@ -78,6 +78,7 @@ urlpatterns = [
     path('emprestimos/', include('emprestimos.urls', namespace='emprestimos')),
     path('planejamento/', include('planejamento_orcamentario.urls', namespace='planejamento_orcamentario')),
     path('agendador/', include('agendador_tarefas.urls', namespace='agendador_tarefas')),
+    path('escala/', include('escala.urls', namespace='escala')),
     path('opcartao/', include('OPCARTAO.urls', namespace='opcartao')),
     path('indicadores/', include('indicadores.urls', namespace='indicadores')),
     path('orcamento-compra/', include('orcamento_compra.urls', namespace='orcamento_compra')),
