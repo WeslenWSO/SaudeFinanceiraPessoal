@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  .esp td, .esp th { white-space: nowrap; text-align: center; vertical-align: middle; font-size: .85rem; }
+  .esp thead th { background: #1f3550; color: #fff; }
+  .esp tr.fds td { background: #f1f3f5; color: #6c757d; }
+  .esp tr.feriado td { color: #dc3545; }
+  .esp td.falta-marc { background: #fde2e1; color: #dc3545; font-weight: 600; }
+  .esp td.marc { background: #eef7ee; }
+  .esp td.ext { background: #eef7ee; color: #198754; font-weight: 600; }
+  .esp td.neg { background: #fff3e6; color: #e8590c; font-weight: 600; }
+  .esp td.e100 { background: #e8f1fd; color: #0d6efd; font-weight: 600; }
+  .esp tfoot td { background: #dbe7f3; font-weight: 700; }
+  .kpi { border-radius: .5rem; padding: .6rem 1rem; background: #fff; border: 1px solid #dee2e6; }
+  .kpi .v { font-size: 1.25rem; font-weight: 700; }
+  @media print { .no-print, nav, header, footer { display: none !important; } }
+</style>
+<div class="container-fluid px-4 py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <div>
+      <h1 class="h5 mb-0">Espelho de ponto — {{ func.nome }}</h1>
+      <div class="small text-muted">{{ mes_nome }} de {{ ano }}{% if func.setor %} · {{ func.setor }}{% endif %}</div>
+    </div>
+    <div class="d-flex gap-2 no-print">
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'escala:ponto_espelho' func.pk ano_ant mes_ant %}">&larr;</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'escala:ponto_espelho' func.pk ano_prox mes_prox %}">&rarr;</a>
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'escala:ponto_resumo' %}?ano={{ ano }}&mes={{ mes }}">Resumo</a>
+      <button class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="fas fa-print"></i></button>
+    </div>
+  </div>
+  {% include 'parcial/_messages.html' %}
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <div class="kpi"><div class="small text-muted">Trabalhada / Prevista</div><div class="v">{{ tot.trabalhado }} / {{ tot.previsto }}</div></div>
+    <div class="kpi"><div class="small text-muted">Saldo do mês</div><div class="v {% if saldo > 0 %}text-success{% elif saldo < 0 %}text-danger{% endif %}">{{ saldo_fmt }}</div></div>
+    <div class="kpi"><div class="small text-muted">Banco de horas acumulado</div><div class="v {% if acumulado > 0 %}text-success{% elif acumulado < 0 %}text-danger{% endif %}">{{ acumulado_fmt }}</div></div>
+    <div class="kpi"><div class="small text-muted">Extra 100% (feriado)</div><div class="v text-primary">{{ tot.extra100 }}</div></div>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered mb-0 esp">
+        <thead>
+          <tr><th>Dia</th><th>Dia da semana</th><th>Entrada</th><th>Início do intervalo</th><th>Volta do intervalo</th><th>Saída</th>
+              <th>Trabalhada</th><th>Prevista</th><th>Extra +</th><th>Extra −</th><th>Extra 100%</th><th>Observações</th></tr>
+        </thead>
+        <tbody>
+          {% for l in linhas %}
+          <tr class="{% if l.reg.feriado %}feriado{% elif l.reg.data.weekday == 6 %}fds{% endif %}">
+            <td>{{ l.reg.data|date:"d/m/Y" }}</td>
+            <td>{{ l.semana }}</td>
+            {% for m in l.reg.marcacoes %}
+            <td class="{% if m %}marc{% elif l.incompleta %}falta-marc{% endif %}">{% if m %}{{ m|time:"H:i" }}{% elif l.incompleta %}Faltando{% endif %}</td>
+            {% endfor %}
+            <td><strong>{{ l.trabalhado }}</strong></td>
+            <td>{{ l.previsto }}</td>
+            <td class="ext">{{ l.extra }}</td>
+            <td class="neg">{{ l.falta }}</td>
+            <td class="e100">{{ l.extra100 }}</td>
+            <td class="text-start">{{ l.reg.observacao }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="12" class="text-muted py-3">Sem ponto neste mês. <a href="{% url 'escala:ponto_importar' %}">Importar</a></td></tr>
+          {% endfor %}
+        </tbody>
+        {% if linhas %}
+        <tfoot>
+          <tr><td colspan="6" class="text-end">TOTAL GERAL</td><td>{{ tot.trabalhado }}</td><td>{{ tot.previsto }}</td>
+              <td>{{ tot.extra }}</td><td>{{ tot.falta }}</td><td>{{ tot.extra100 }}</td><td class="text-start">{{ dias }} dias trabalhados</td></tr>
+        </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

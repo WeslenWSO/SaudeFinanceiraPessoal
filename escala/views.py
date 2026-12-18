@@ -5,6 +5,7 @@ import calendar
 from datetime import date
 from functools import wraps
 from itertools import groupby
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -156,5 +157,65 @@ def minha_escala(request):
     return render(request, 'escala/minha_escala.html', {
         'quadros': quadros, 'dias_curtos': DIAS_CURTOS, 'gestor': usuario_gestor_escala(request.user),
         'ano': ano, 'mes': mes, 'mes_nome': MESES[mes],
+        'ano_ant': ant[0], 'mes_ant': ant[1], 'ano_prox': prox[0], 'mes_prox': prox[1],
+    })
+
+
+def _ano_mes(request) -> tuple[int, int]:
+    hoje = date.today()
+    try:
+        ano = int(request.GET.get('ano', hoje.year))
+        mes = int(request.GET.get('mes', hoje.month))
+        date(ano, mes, 1)
+    except (TypeError, ValueError):
+        ano, mes = hoje.year, hoje.month
+    return ano, mes
+
+
+@gestor_required
+def escala_mensal(request):
+    """Administrador: calendário do mês com todos os funcionários (filtro por setor/funcionário)."""
+    empresa_id = request.session['empresa_id']
+    ano, mes = _ano_mes(request)
+    hoje = date.today()
+    setor = (request.GET.get('setor') or '').strip()
+    func_id = (request.GET.get('funcionario') or '').strip()
+
+    base = Funcionario.objects.filter(empresa_id=empresa_id, ativo=True)
+    setores = list(base.exclude(setor='').values_list('setor', flat=True).distinct().order_by('setor'))
+    todos = list(base.order_by('nome'))
+
+    qs = base.prefetch_related('jornadas').order_by('setor', 'nome')
+    if setor:
+        qs = qs.filter(setor=setor)
+    if func_id.isdigit():
+        qs = qs.filter(pk=int(func_id))
+    funcionarios = [(f, f.jornada_por_dia()) for f in qs]
+
+    semanas = []
+    for semana in calendar.Calendar(firstweekday=0).monthdatescalendar(ano, mes):
+        linha = []
+        for dt in semana:
+            itens = []
+            if dt.month == mes:
+                for f, jornada in funcionarios:
+                    j = jornada.get(dt.weekday())
+                    if j:
+                        itens.append({'funcionario': f, 'jornada': j})
+            linha.append({'data': dt, 'do_mes': dt.month == mes, 'hoje': dt == hoje, 'itens': itens})
+        semanas.append(linha)
+
+    params = {}
+    if setor:
+        params['setor'] = setor
+    if func_id.isdigit():
+        params['funcionario'] = func_id
+    filtros = '&' + urlencode(params) if params else ''
+    ant = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    prox = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return render(request, 'escala/escala_mensal.html', {
+        'semanas': semanas, 'dias_curtos': DIAS_CURTOS, 'setores': setores, 'todos': todos,
+        'setor': setor, 'func_id': func_id, 'um_funcionario': len(funcionarios) == 1,
+        'filtros': filtros, 'ano': ano, 'mes': mes, 'mes_nome': MESES[mes],
         'ano_ant': ant[0], 'mes_ant': ant[1], 'ano_prox': prox[0], 'mes_prox': prox[1],
     })

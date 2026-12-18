@@ -1,11 +1,17 @@
 from django.urls import path
 
-from . import views
+from . import views, views_ponto
 
 app_name = 'escala'
 
 urlpatterns = [
     path('', views.escala_semanal, name='semanal'),
+    path('mes/', views.escala_mensal, name='mensal'),
+    path('ponto/', views_ponto.ponto_resumo, name='ponto_resumo'),
+    path('ponto/importar/', views_ponto.ponto_importar, name='ponto_importar'),
+    path('ponto/conferir/', views_ponto.ponto_conferir, name='ponto_conferir'),
+    path('ponto/cancelar/', views_ponto.ponto_cancelar, name='ponto_cancelar'),
+    path('ponto/<int:funcionario>/<int:ano>/<int:mes>/', views_ponto.ponto_espelho, name='ponto_espelho'),
     path('minha/', views.minha_escala, name='minha_escala'),
     path('funcionarios/novo/', views.funcionario_form, name='funcionario_create'),
     path('funcionarios/<int:pk>/', views.funcionario_form, name='funcionario_update'),

@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  .cal { table-layout: fixed; min-width: 840px; }
+  .cal td { height: 96px; vertical-align: top !important; width: 14.28%; font-size: .8rem; }
+  .cal td.fora { background: #f8f9fa; color: #adb5bd; }
+  .cal td.hoje { outline: 2px solid #0d6efd; outline-offset: -2px; }
+  .cal .num { font-weight: 700; }
+  .cal .item { border-top: 1px dashed #dee2e6; padding-top: 2px; margin-top: 2px; line-height: 1.25; }
+  .cal .item:first-of-type { border-top: 0; }
+  .cal .local { color: #0d6efd; font-weight: 600; font-size: .7rem; }
+  @media print {
+    .no-print, nav, header, footer { display: none !important; }
+    .card { border: 0 !important; box-shadow: none !important; }
+    .cal td { height: auto; }
+  }
+</style>
+<div class="container-fluid px-4 py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0"><i class="fas fa-calendar-alt me-2"></i>Escala do mês</h1>
+    <div class="d-flex gap-2 no-print">
+      <a href="{% url 'escala:semanal' %}" class="btn btn-outline-secondary btn-sm">Escala semanal</a>
+      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+        <i class="fas fa-print me-1"></i> Imprimir
+      </button>
+    </div>
+  </div>
+  {% include 'parcial/_messages.html' %}
+
+  <form method="get" class="row g-2 align-items-end mb-3 no-print">
+    <input type="hidden" name="ano" value="{{ ano }}">
+    <input type="hidden" name="mes" value="{{ mes }}">
+    <div class="col-sm-4 col-md-3">
+      <label class="form-label small mb-1" for="f-setor">Setor</label>
+      <select name="setor" id="f-setor" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">Todos os setores</option>
+        {% for s in setores %}<option value="{{ s }}" {% if s == setor %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-4 col-md-3">
+      <label class="form-label small mb-1" for="f-func">Funcionário</label>
+      <select name="funcionario" id="f-func" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">Todos os funcionários</option>
+        {% for f in todos %}<option value="{{ f.pk }}" {% if f.pk|stringformat:"s" == func_id %}selected{% endif %}>{{ f.nome }}</option>{% endfor %}
+      </select>
+    </div>
+  </form>
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <a class="btn btn-sm btn-outline-secondary no-print" href="?ano={{ ano_ant }}&mes={{ mes_ant }}{{ filtros }}">&larr;</a>
+      <strong>{{ mes_nome }} de {{ ano }}{% if setor %} · {{ setor }}{% endif %}</strong>
+      <a class="btn btn-sm btn-outline-secondary no-print" href="?ano={{ ano_prox }}&mes={{ mes_prox }}{{ filtros }}">&rarr;</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-bordered mb-0 cal">
+        <thead class="table-light"><tr>{% for d in dias_curtos %}<th class="text-center">{{ d }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for semana in semanas %}
+          <tr>
+            {% for c in semana %}
+            <td class="{% if not c.do_mes %}fora{% endif %}{% if c.hoje %} hoje{% endif %}">
+              <div class="num">{{ c.data.day }}</div>
+              {% if c.do_mes %}
+                {% for it in c.itens %}
+                <div class="item">
+                  {% if not um_funcionario %}<strong>{{ it.funcionario.nome }}</strong>{% endif %}
+                  {% if it.jornada.local %}<div class="local">{{ it.jornada.local_exibicao }}</div>{% endif %}
+                  {% if it.jornada.entrada %}
+                  <div>{{ it.jornada.entrada|time:"H:i" }}–{% if it.jornada.saida_intervalo %}{{ it.jornada.saida_intervalo|time:"H:i" }} / {{ it.jornada.retorno_intervalo|time:"H:i" }}–{% endif %}{{ it.jornada.saida|time:"H:i" }}
+                    <span class="text-muted">({{ it.jornada.total }})</span></div>
+                  {% endif %}
+                </div>
+                {% empty %}
+                <div class="text-muted small">{% if um_funcionario %}Folga{% else %}Ninguém escalado{% endif %}</div>
+                {% endfor %}
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

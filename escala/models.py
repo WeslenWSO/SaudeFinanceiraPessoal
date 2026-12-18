@@ -92,9 +92,64 @@ class JornadaDia(models.Model):
         return _minutos(self.entrada, self.saida)
 
     @property
+    def local_exibicao(self) -> str:
+        """Permite quebrar a linha depois do «+» (ex.: RECEPCAO+ / ENFERMARIA)."""
+        return (self.local or '').replace('+', '+\u200b')
+
+    @property
     def total(self) -> str:
         return formatar_minutos(self.minutos)
 
     @property
     def marcacoes(self) -> list:
         return [self.entrada, self.saida_intervalo, self.retorno_intervalo, self.saida]
+
+
+class RegistroPonto(models.Model):
+    """Um dia do espelho de ponto (importado de Excel/print ou ajustado à mão)."""
+
+    ORIGENS = [('excel', 'Excel'), ('imagem', 'Print'), ('manual', 'Manual')]
+
+    funcionario = models.ForeignKey(Funcionario, on_delete=models.CASCADE, related_name='pontos')
+    data = models.DateField('Dia', db_index=True)
+    entrada = models.TimeField('Entrada', null=True, blank=True)
+    saida_intervalo = models.TimeField('Início do intervalo', null=True, blank=True)
+    retorno_intervalo = models.TimeField('Volta do intervalo', null=True, blank=True)
+    saida = models.TimeField('Saída', null=True, blank=True)
+    previsto_min = models.PositiveIntegerField('Jornada prevista (min)', default=0)
+    trabalhado_min = models.PositiveIntegerField('Trabalhado (min)', default=0)
+    extra_min = models.PositiveIntegerField('Extra + (min)', default=0)
+    falta_min = models.PositiveIntegerField('Extra − (min)', default=0)
+    extra100_min = models.PositiveIntegerField('Extra 100% (min)', default=0)
+    feriado = models.BooleanField('Feriado', default=False)
+    observacao = models.CharField('Observações', max_length=200, blank=True)
+    origem = models.CharField(max_length=10, choices=ORIGENS, default='excel')
+    atualizado_em = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Registro de ponto'
+        verbose_name_plural = 'Registros de ponto'
+        ordering = ['funcionario', 'data']
+        constraints = [
+            models.UniqueConstraint(fields=['funcionario', 'data'], name='escala_ponto_funcionario_data_unico'),
+        ]
+
+    def __str__(self):
+        return f'{self.funcionario} {self.data:%d/%m/%Y}'
+
+    @property
+    def marcacoes(self) -> list:
+        return [self.entrada, self.saida_intervalo, self.retorno_intervalo, self.saida]
+
+    @property
+    def saldo_min(self) -> int:
+        return self.extra_min - self.falta_min
+
+    def recalcular(self):
+        from .ponto import calcular_dia
+
+        r = calcular_dia(self.marcacoes, self.previsto_min, self.feriado)
+        self.trabalhado_min = r['trabalhado']
+        self.extra_min = r['extra']
+        self.falta_min = r['falta']
+        self.extra100_min = r['extra100']

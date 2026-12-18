@@ -97,6 +97,11 @@ ITENS_MENU: tuple[MenuItemDef, ...] = (
         url_name='faturamento_medico:listar_cancelados', permissao='faturamento_medico',
     ),
     MenuItemDef('escala', 'Escala de funcionários', 'fa-user-clock', 'pessoal', url_name='escala:semanal'),
+    MenuItemDef(
+        'escala_mes', 'Escala do mês', 'fa-calendar-alt', 'pessoal',
+        url_name='escala:mensal', permissao='escala',
+    ),
+    MenuItemDef('ponto', 'Controle de ponto', 'fa-fingerprint', 'pessoal', url_name='escala:ponto_resumo'),
     MenuItemDef('minha_escala', 'Minha escala', 'fa-calendar-day', 'pessoal', url_name='escala:minha_escala'),
     MenuItemDef('agendador_tarefas', 'Agendador de Tarefas', 'fa-calendar-check', 'tarefas', url_name='agendador_tarefas:listar'),
     MenuItemDef(

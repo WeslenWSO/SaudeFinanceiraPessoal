@@ -1,0 +1,220 @@
+"""Controle de ponto: importação (Excel/print), conferência, resumo do mês e espelho."""
+from __future__ import annotations
+
+import calendar
+import logging
+import unicodedata
+from datetime import date
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import Sum
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .models import Funcionario, RegistroPonto
+from .ponto import calcular_dia, hm, ler_excel, ler_imagem, para_data, para_hora, para_minutos, resumo
+from .views import MESES, _ano_mes
+
+logger = logging.getLogger(__name__)
+CODIGO_MENU_PONTO = 'ponto'
+SESSAO = 'ponto_importacao'
+DIAS_SEMANA_LONGO = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
+
+
+def ponto_required(view_func):
+    @login_required
+    @wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        from usuario.menu import usuario_pode_menu
+
+        if not usuario_pode_menu(request.user, CODIGO_MENU_PONTO):
+            messages.error(request, 'Controle de ponto: sem permissão. Peça ao administrador para liberar no menu.')
+            return redirect('escala:minha_escala')
+        if not request.session.get('empresa_id'):
+            messages.warning(request, 'Selecione uma empresa.')
+            return redirect('dashboard:index')
+        return view_func(request, *args, **kwargs)
+
+    return _wrapped
+
+
+def _norm(t) -> str:
+    return unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode().upper().strip()
+
+
+def _adivinhar_funcionario(nome: str, funcionarios) -> int | None:
+    alvo = _norm(nome)
+    if not alvo:
+        return None
+    for f in funcionarios:  # nome completo
+        if _norm(f.nome) == alvo:
+            return f.pk
+    primeiro = alvo.split()[0]
+    candidatos = [f for f in funcionarios if _norm(f.nome).split()[:1] == [primeiro]]
+    return candidatos[0].pk if len(candidatos) == 1 else None
+
+
+def _fmt_hora(t) -> str:
+    return t.strftime('%H:%M') if t else ''
+
+
+# ---------------------------------------------------------------- resumo do mês
+
+@ponto_required
+def ponto_resumo(request):
+    empresa_id = request.session['empresa_id']
+    ano, mes = _ano_mes(request)
+    fim_mes = date(ano, mes, calendar.monthrange(ano, mes)[1])
+    linhas = []
+    for f in Funcionario.objects.filter(empresa_id=empresa_id, ativo=True).order_by('setor', 'nome'):
+        regs = RegistroPonto.objects.filter(funcionario=f, data__year=ano, data__month=mes)
+        acum = RegistroPonto.objects.filter(funcionario=f, data__lte=fim_mes).aggregate(
+            e=Sum('extra_min'), fa=Sum('falta_min'), e100=Sum('extra100_min'))
+        r = resumo(regs)
+        linhas.append({
+            'funcionario': f, 'tem': bool(r['dias'] or regs.exists()), **{k: hm(v) for k, v in r.items() if k != 'dias'},
+            'dias': r['dias'], 'saldo_num': r['saldo'], 'saldo_fmt': hm(r['saldo'], sinal=True),
+            'acumulado_num': (acum['e'] or 0) - (acum['fa'] or 0),
+            'acumulado_fmt': hm((acum['e'] or 0) - (acum['fa'] or 0), sinal=True),
+            'acumulado100': hm(acum['e100'] or 0),
+        })
+    ant = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    prox = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return render(request, 'escala/ponto_resumo.html', {
+        'linhas': linhas, 'ano': ano, 'mes': mes, 'mes_nome': MESES[mes],
+        'ano_ant': ant[0], 'mes_ant': ant[1], 'ano_prox': prox[0], 'mes_prox': prox[1],
+    })
+
+
+# ---------------------------------------------------------------- importar
+
+@ponto_required
+def ponto_importar(request):
+    empresa_id = request.session['empresa_id']
+    funcionarios = Funcionario.objects.filter(empresa_id=empresa_id, ativo=True).order_by('nome')
+    if request.method == 'POST':
+        arq = request.FILES.get('arquivo')
+        if not arq:
+            messages.error(request, 'Escolha o arquivo do ponto (Excel ou imagem).')
+            return redirect('escala:ponto_importar')
+        nome_arq = arq.name.lower()
+        try:
+            if nome_arq.endswith(('.xlsx', '.xlsm')):
+                dados, origem = ler_excel(arq), 'excel'
+            elif nome_arq.endswith(('.png', '.jpg', '.jpeg', '.webp')):
+                dados, origem = ler_imagem(arq.read()), 'imagem'
+            else:
+                messages.error(request, 'Formato não aceito. Use Excel (.xlsx) ou imagem (.png/.jpg).')
+                return redirect('escala:ponto_importar')
+        except Exception as exc:  # planilha fora do padrão, erro da IA etc.
+            logger.exception('Falha ao ler ponto')
+            messages.error(request, f'Não consegui ler o arquivo: {exc}')
+            return redirect('escala:ponto_importar')
+        if not dados['linhas']:
+            messages.error(request, 'Nenhum dia encontrado no arquivo.')
+            return redirect('escala:ponto_importar')
+
+        func_id = request.POST.get('funcionario') or _adivinhar_funcionario(dados['nome'], funcionarios)
+        request.session[SESSAO] = {
+            'nome': dados['nome'], 'origem': origem, 'arquivo': arq.name,
+            'funcionario': int(func_id) if func_id else None,
+            'linhas': [{
+                'data': l['data'].isoformat(), 'marcacoes': [_fmt_hora(m) for m in l['marcacoes']],
+                'previsto': hm(l['previsto']), 'feriado': l['feriado'], 'observacao': l['observacao'],
+            } for l in dados['linhas']],
+        }
+        return redirect('escala:ponto_conferir')
+    return render(request, 'escala/ponto_importar.html', {'funcionarios': funcionarios})
+
+
+@ponto_required
+def ponto_conferir(request):
+    empresa_id = request.session['empresa_id']
+    imp = request.session.get(SESSAO)
+    if not imp:
+        messages.info(request, 'Importe um arquivo primeiro.')
+        return redirect('escala:ponto_importar')
+    funcionarios = Funcionario.objects.filter(empresa_id=empresa_id, ativo=True).order_by('nome')
+
+    if request.method == 'POST':
+        func = Funcionario.objects.filter(pk=request.POST.get('funcionario'), empresa_id=empresa_id).first()
+        if not func:
+            messages.error(request, 'Escolha o funcionário deste ponto.')
+        else:
+            n = len(imp['linhas'])
+            salvos = 0
+            with transaction.atomic():
+                for i in range(n):
+                    dia = para_data(request.POST.get(f'data_{i}'))
+                    if not dia:
+                        continue
+                    reg, _ = RegistroPonto.objects.get_or_create(funcionario=func, data=dia)
+                    (reg.entrada, reg.saida_intervalo, reg.retorno_intervalo, reg.saida) = [
+                        para_hora(request.POST.get(f'{c}_{i}')) for c in ('e', 'si', 'ri', 's')
+                    ]
+                    reg.previsto_min = para_minutos(request.POST.get(f'prev_{i}'))
+                    reg.feriado = request.POST.get(f'fer_{i}') == 'on'
+                    reg.observacao = (request.POST.get(f'obs_{i}') or '')[:200]
+                    reg.origem = imp['origem']
+                    reg.recalcular()
+                    reg.save()
+                    salvos += 1
+            request.session.pop(SESSAO, None)
+            primeiro = para_data(imp['linhas'][0]['data'])
+            messages.success(request, f'Ponto de {func.nome}: {salvos} dia(s) salvos.')
+            return redirect('escala:ponto_espelho', funcionario=func.pk, ano=primeiro.year, mes=primeiro.month)
+
+    linhas = []
+    for i, l in enumerate(imp['linhas']):
+        dia = date.fromisoformat(l['data'])
+        marc = [para_hora(m) for m in l['marcacoes']]
+        calc = calcular_dia(marc, para_minutos(l['previsto']), l['feriado'])
+        linhas.append({
+            'i': i, 'data': dia, 'semana': DIAS_SEMANA_LONGO[dia.weekday()], 'marcacoes': l['marcacoes'],
+            'previsto': l['previsto'], 'feriado': l['feriado'], 'observacao': l['observacao'],
+            'trabalhado': hm(calc['trabalhado']), 'extra': hm(calc['extra']), 'falta': hm(calc['falta']),
+            'extra100': hm(calc['extra100']), 'incompleta': calc['incompleta'],
+        })
+    existentes = 0
+    if imp.get('funcionario'):
+        datas = [date.fromisoformat(l['data']) for l in imp['linhas']]
+        existentes = RegistroPonto.objects.filter(funcionario_id=imp['funcionario'], data__in=datas).count()
+    return render(request, 'escala/ponto_conferir.html', {
+        'imp': imp, 'linhas': linhas, 'funcionarios': funcionarios, 'existentes': existentes,
+    })
+
+
+@ponto_required
+def ponto_cancelar(request):
+    request.session.pop(SESSAO, None)
+    return redirect('escala:ponto_resumo')
+
+
+# ---------------------------------------------------------------- espelho
+
+@ponto_required
+def ponto_espelho(request, funcionario, ano, mes):
+    func = get_object_or_404(Funcionario, pk=funcionario, empresa_id=request.session['empresa_id'])
+    regs = list(RegistroPonto.objects.filter(funcionario=func, data__year=ano, data__month=mes).order_by('data'))
+    r = resumo(regs)
+    fim_mes = date(ano, mes, calendar.monthrange(ano, mes)[1])
+    acum = RegistroPonto.objects.filter(funcionario=func, data__lte=fim_mes).aggregate(
+        e=Sum('extra_min'), fa=Sum('falta_min'))
+    acumulado = (acum['e'] or 0) - (acum['fa'] or 0)
+    linhas = [{
+        'reg': x, 'semana': DIAS_SEMANA_LONGO[x.data.weekday()],
+        'incompleta': calcular_dia(x.marcacoes, x.previsto_min, x.feriado)['incompleta'],
+        'trabalhado': hm(x.trabalhado_min), 'previsto': hm(x.previsto_min), 'extra': hm(x.extra_min),
+        'falta': hm(x.falta_min), 'extra100': hm(x.extra100_min),
+    } for x in regs]
+    ant = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    prox = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return render(request, 'escala/ponto_espelho.html', {
+        'func': func, 'linhas': linhas, 'tot': {k: hm(v) for k, v in r.items() if k != 'dias'},
+        'dias': r['dias'], 'saldo': r['saldo'], 'saldo_fmt': hm(r['saldo'], sinal=True),
+        'acumulado': acumulado, 'acumulado_fmt': hm(acumulado, sinal=True),
+        'ano': ano, 'mes': mes, 'mes_nome': MESES[mes],
+        'ano_ant': ant[0], 'mes_ant': ant[1], 'ano_prox': prox[0], 'mes_prox': prox[1],
+    })

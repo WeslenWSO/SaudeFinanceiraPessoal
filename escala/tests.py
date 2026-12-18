@@ -8,7 +8,7 @@ from empresa.models import Empresa
 from usuario.menu import MARCADOR_MENU_CONFIGURADO
 from usuario.models import PermissaoMenuUsuario
 
-from .models import Funcionario, JornadaDia
+from .models import Funcionario, JornadaDia, RegistroPonto
 
 
 def _liberar(user, *codigos):
@@ -89,9 +89,113 @@ class EscalaTests(TestCase):
         r = self.client.get(reverse('escala:semanal'))
         self.assertContains(r, 'RECEPCAO+ENFERMARIA')
 
+    def test_escala_mensal_gestor(self):
+        self._login(self.gestor)
+        JornadaDia.objects.create(funcionario=self.beatriz, dia_semana=0, local='ELETROS',
+                                  entrada=time(13), saida=time(18))
+        r = self.client.get(reverse('escala:mensal'), {'ano': 2026, 'mes': 12})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'LAURA')
+        self.assertContains(r, 'BEATRIZ')
+        self.assertContains(r, 'ELETROS')
+        r = self.client.get(reverse('escala:mensal'), {'ano': 2026, 'mes': 12, 'funcionario': self.beatriz.pk})
+        nomes = {it['funcionario'].nome for sem in r.context['semanas'] for c in sem for it in c['itens']}
+        self.assertEqual(nomes, {'BEATRIZ'})
+
+    def test_escala_mensal_bloqueada_para_funcionario(self):
+        self._login(self.func_user)
+        r = self.client.get(reverse('escala:mensal'))
+        self.assertRedirects(r, reverse('escala:minha_escala'), fetch_redirect_response=False)
+
     def test_intervalo_incompleto_invalido(self):
         self._login(self.gestor)
         dados = {'nome': 'X', 'd0-entrada': '07:00', 'd0-saida_intervalo': '11:00', 'd0-saida': '17:00'}
         r = self.client.post(reverse('escala:funcionario_create'), dados)
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Funcionario.objects.filter(nome='X').exists())
+
+
+class PontoTests(TestCase):
+    """Valores conferidos com o espelho de ponto de exemplo (nov/2026)."""
+
+    def setUp(self):
+        from io import BytesIO
+        from datetime import datetime
+        from openpyxl import Workbook
+
+        self.empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        self.gestor = User.objects.create_user('rh', password='x')
+        _liberar(self.gestor, 'ponto')
+        self.laura = Funcionario.objects.create(empresa=self.empresa, nome='LAURA', setor='RECEPCAO')
+
+        wb = Workbook()
+        ws = wb.active
+        ws.append(['Controle de Frequência / Espelho de Ponto — Laura da Silva M...'])
+        ws.append(['Dia', 'Dia da Semana', 'Jornada', 'Entrada', 'Início Do Intervalo', 'Volta Do Intervalo',
+                   'Saída', 'Trabalhada', 'Jornada Prevista', 'Extra +', 'Extra -', 'Extra 100%', 'Observações'])
+        t = lambda s: time(*map(int, s.split(':'))) if s and ':' in s else (s or None)  # noqa: E731
+        for d, e, si, ri, s, prev, e100, obs in [
+            ('11/11/2026', '07:57', '12:12', '13:53', '18:25', '8:00', '0:00', ''),
+            ('14/11/2026', '10:56', '', '', '15:00', '4:00', '0:00', ''),
+            ('16/11/2026', '07:59', '13:01', 'Faltando', 'Faltando', '8:00', '0:00', 'Marcações faltando'),
+            ('17/11/2026', '07:56', '12:01', '13:57', '18:00', '8:00', '8:08', ''),
+            ('20/11/2026', '10:57', '15:00', '', '', '4:00', '4:03', 'Escala reduzida / Feriado parcial'),
+            ('22/11/2026', '', '', '', '', '0:00', '0:00', 'DSR / Domingo'),
+        ]:
+            ws.append([datetime.strptime(d, '%d/%m/%Y'), '', 'Celetista', t(e), t(si), t(ri), t(s), '', prev,
+                       '', '', e100, obs])
+        self.xlsx = BytesIO()
+        wb.save(self.xlsx)
+        self.xlsx.seek(0)
+        self.xlsx.name = 'ponto.xlsx'
+
+    def test_ler_excel(self):
+        from .ponto import hm, ler_excel
+
+        dados = ler_excel(self.xlsx)
+        self.assertEqual(dados['nome'], 'Laura da Silva M')
+        d = {l['data'].day: l for l in dados['linhas']}
+        self.assertEqual(len(d), 6)
+        self.assertEqual((hm(d[11]['trabalhado']), hm(d[11]['extra'])), ('8:47', '0:47'))
+        self.assertEqual((hm(d[14]['trabalhado']), d[14]['extra'], d[14]['falta']), ('4:04', 0, 0))
+        self.assertEqual((hm(d[16]['trabalhado']), hm(d[16]['falta'])), ('5:02', '2:58'))
+        self.assertTrue(d[16]['incompleta'])
+        self.assertTrue(d[17]['feriado'])
+        self.assertEqual(hm(d[17]['extra100']), '8:08')
+        self.assertEqual(hm(d[20]['extra100']), '4:03')
+
+    def test_importar_conferir_salvar_e_banco(self):
+        self.client.force_login(self.gestor)
+        s = self.client.session
+        s['empresa_id'] = self.empresa.pk
+        s.save()
+        r = self.client.post(reverse('escala:ponto_importar'), {'arquivo': self.xlsx})
+        self.assertRedirects(r, reverse('escala:ponto_conferir'), fetch_redirect_response=False)
+        imp = self.client.session['ponto_importacao']
+        self.assertEqual(imp['funcionario'], self.laura.pk)  # achou pelo primeiro nome
+
+        dados = {'funcionario': self.laura.pk}
+        for i, l in enumerate(imp['linhas']):
+            dados.update({f'data_{i}': l['data'][8:10] + '/' + l['data'][5:7] + '/' + l['data'][:4],
+                          f'prev_{i}': l['previsto'], f'obs_{i}': l['observacao']})
+            for c, v in zip(('e', 'si', 'ri', 's'), l['marcacoes']):
+                dados[f'{c}_{i}'] = v
+            if l['feriado']:
+                dados[f'fer_{i}'] = 'on'
+        r = self.client.post(reverse('escala:ponto_conferir'), dados)
+        self.assertRedirects(r, reverse('escala:ponto_espelho', args=[self.laura.pk, 2026, 11]),
+                             fetch_redirect_response=False)
+        self.assertEqual(RegistroPonto.objects.filter(funcionario=self.laura).count(), 6)
+
+        r = self.client.get(reverse('escala:ponto_espelho', args=[self.laura.pk, 2026, 11]))
+        self.assertEqual(r.context['saldo_fmt'], '−2:11')  # +0:47 − 2:58
+        self.assertEqual(r.context['tot']['extra100'], '12:11')
+        r = self.client.get(reverse('escala:ponto_resumo'), {'ano': 2026, 'mes': 11})
+        self.assertContains(r, '−2:11')
+
+    def test_ponto_exige_permissao(self):
+        outro = User.objects.create_user('func', password='x')
+        _liberar(outro, 'minha_escala')
+        self.client.force_login(outro)
+        r = self.client.get(reverse('escala:ponto_resumo'))
+        self.assertRedirects(r, reverse('escala:minha_escala'), fetch_redirect_response=False)

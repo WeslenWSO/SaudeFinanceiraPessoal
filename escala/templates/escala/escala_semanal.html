@@ -18,6 +18,9 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h4 mb-0"><i class="fas fa-user-clock me-2"></i>Escala de funcionários</h1>
     <div class="d-flex gap-2 no-print">
+      <a href="{% url 'escala:mensal' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-calendar-alt me-1"></i> Escala do mês
+      </a>
       {% if mostrar_inativos %}
       <a href="?" class="btn btn-outline-secondary btn-sm">Ocultar inativos</a>
       {% else %}

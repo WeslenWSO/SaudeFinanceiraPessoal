@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<div class="container-fluid px-4 py-3" style="max-width: 760px;">
+  <h1 class="h4 mb-3"><i class="fas fa-file-import me-2"></i>Importar ponto do mês</h1>
+  {% include 'parcial/_messages.html' %}
+  <form method="post" enctype="multipart/form-data" class="card shadow-sm p-4" id="form-ponto">
+    {% csrf_token %}
+    <div class="mb-3">
+      <label class="form-label" for="arquivo">Arquivo do espelho de ponto</label>
+      <input type="file" name="arquivo" id="arquivo" class="form-control" required
+             accept=".xlsx,.xlsm,.png,.jpg,.jpeg,.webp">
+      <div class="form-text">
+        <strong>Excel (.xlsx)</strong> no formato do espelho (Dia, Entrada, Início/Volta do intervalo, Saída, Jornada prevista…)
+        ou <strong>print/foto</strong> da tela — o print é lido pela IA e você confere tudo antes de salvar.
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="funcionario">Funcionário</label>
+      <select name="funcionario" id="funcionario" class="form-select">
+        <option value="">Identificar pelo nome do arquivo</option>
+        {% for f in funcionarios %}<option value="{{ f.pk }}">{{ f.nome }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary" id="btn-ler"><i class="fas fa-search me-1"></i> Ler arquivo</button>
+      <a href="{% url 'escala:ponto_resumo' %}" class="btn btn-outline-secondary">Voltar</a>
+    </div>
+  </form>
+</div>
+<script>
+document.getElementById('form-ponto').addEventListener('submit', () => {
+  const b = document.getElementById('btn-ler'); b.disabled = true; b.textContent = 'Lendo… (o print pode levar alguns segundos)';
+});
+</script>
+{% endblock %}

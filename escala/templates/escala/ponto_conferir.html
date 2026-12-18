@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  .conf td, .conf th { white-space: nowrap; text-align: center; vertical-align: middle; }
+  .conf input[type=time] { width: 6.2rem; }
+  .conf input.prev { width: 4.5rem; }
+  .conf tr.fds td { background: #f1f3f5; color: #6c757d; }
+  .conf tr.feriado td { background: #fdecea; }
+  .conf td.falta-marc { background: #fde2e1 !important; }
+</style>
+<div class="container-fluid px-4 py-3">
+  <h1 class="h4 mb-1">Conferir ponto importado</h1>
+  <p class="small text-muted mb-3">
+    Arquivo <strong>{{ imp.arquivo }}</strong> ({% if imp.origem == 'imagem' %}print{% else %}Excel{% endif %})
+    {% if imp.nome %}· nome no arquivo: <strong>{{ imp.nome }}</strong>{% endif %}.
+    Confira e corrija se precisar — os totais são recalculados ao salvar.
+  </p>
+  {% include 'parcial/_messages.html' %}
+  {% if imp.origem == 'imagem' %}
+  <div class="alert alert-warning py-2 small">Lido de imagem pela IA: confira os horários com o print antes de salvar.</div>
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="row g-2 align-items-end mb-3">
+      <div class="col-sm-5 col-md-4">
+        <label class="form-label small mb-1" for="funcionario">Funcionário</label>
+        <select name="funcionario" id="funcionario" class="form-select" required>
+          <option value="">— Escolha —</option>
+          {% for f in funcionarios %}<option value="{{ f.pk }}" {% if f.pk == imp.funcionario %}selected{% endif %}>{{ f.nome }}</option>{% endfor %}
+        </select>
+      </div>
+      {% if existentes %}
+      <div class="col"><div class="alert alert-info py-2 mb-0 small">{{ existentes }} dia(s) já tinham ponto salvo e serão substituídos.</div></div>
+      {% endif %}
+    </div>
+
+    <div class="card shadow-sm mb-3">
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0 conf">
+          <thead class="table-dark">
+            <tr>
+              <th>Dia</th><th>Semana</th><th>Entrada</th><th>Início interv.</th><th>Volta interv.</th><th>Saída</th>
+              <th>Prevista</th><th>Feriado</th><th>Trabalhada</th><th>Extra +</th><th>Extra −</th><th>Extra 100%</th><th>Observações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in linhas %}
+            <tr class="{% if l.feriado %}feriado{% elif l.data.weekday == 6 %}fds{% endif %}">
+              <td>{{ l.data|date:"d/m/Y" }}<input type="hidden" name="data_{{ l.i }}" value="{{ l.data|date:'d/m/Y' }}"></td>
+              <td>{{ l.semana }}</td>
+              {% for m in l.marcacoes %}
+              <td class="{% if l.incompleta and not m %}falta-marc{% endif %}">
+                <input type="time" class="form-control form-control-sm" value="{{ m }}"
+                       name="{% cycle 'e' 'si' 'ri' 's' %}_{{ l.i }}">
+              </td>
+              {% endfor %}
+              <td><input type="text" class="form-control form-control-sm prev text-center" name="prev_{{ l.i }}" value="{{ l.previsto }}"></td>
+              <td><input type="checkbox" class="form-check-input" name="fer_{{ l.i }}" {% if l.feriado %}checked{% endif %}></td>
+              <td><strong>{{ l.trabalhado }}</strong></td>
+              <td class="text-success">{{ l.extra }}</td>
+              <td class="text-danger">{{ l.falta }}</td>
+              <td class="text-primary">{{ l.extra100 }}</td>
+              <td><input type="text" class="form-control form-control-sm" name="obs_{{ l.i }}" value="{{ l.observacao }}" style="min-width:14rem"></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-success"><i class="fas fa-save me-1"></i> Salvar ponto</button>
+      <a href="{% url 'escala:ponto_cancelar' %}" class="btn btn-outline-secondary">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

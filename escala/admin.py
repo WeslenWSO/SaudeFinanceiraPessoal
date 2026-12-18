@@ -1,6 +1,14 @@
 from django.contrib import admin
 
-from .models import Funcionario, JornadaDia
+from .models import Funcionario, JornadaDia, RegistroPonto
+
+
+@admin.register(RegistroPonto)
+class RegistroPontoAdmin(admin.ModelAdmin):
+    list_display = ('data', 'funcionario', 'entrada', 'saida', 'trabalhado_min', 'extra_min', 'falta_min', 'feriado')
+    list_filter = ('feriado', 'origem', 'funcionario__empresa')
+    search_fields = ('funcionario__nome',)
+    date_hierarchy = 'data'
 
 
 class JornadaDiaInline(admin.TabularInline):

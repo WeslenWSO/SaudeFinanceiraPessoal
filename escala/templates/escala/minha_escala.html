@@ -2,7 +2,8 @@
 {% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
 {% block conteudo %}
 <style>
-  .cal td { height: 92px; vertical-align: top; width: 14.28%; font-size: .85rem; }
+  .cal { table-layout: fixed; }
+  .cal td { height: 92px; vertical-align: top !important; width: 14.28%; font-size: .85rem; }
   .cal td.fora { background: #f8f9fa; color: #adb5bd; }
   .cal td.hoje { outline: 2px solid #0d6efd; outline-offset: -2px; }
   .cal .num { font-weight: 600; }
@@ -51,7 +52,7 @@
           <td class="{% if not c.do_mes %}fora{% endif %}{% if c.hoje %} hoje{% endif %}">
             <div class="num">{{ c.data.day }}</div>
             {% if c.do_mes %}
-              {% if c.jornada and c.jornada.local %}<div class="small fw-semibold text-primary">{{ c.jornada.local }}</div>{% endif %}
+              {% if c.jornada and c.jornada.local %}<div class="small fw-semibold text-primary">{{ c.jornada.local_exibicao }}</div>{% endif %}
               {% if c.jornada.entrada %}
               <div>{{ c.jornada.entrada|time:"H:i" }}–{% if c.jornada.saida_intervalo %}{{ c.jornada.saida_intervalo|time:"H:i" }}</div>
               <div>{{ c.jornada.retorno_intervalo|time:"H:i" }}–{% endif %}{{ c.jornada.saida|time:"H:i" }}</div>
