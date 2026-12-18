@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  .escala-tab td, .escala-tab th { text-align: center; white-space: nowrap; }
+  .escala-tab td.nome { text-align: left; font-weight: 600; }
+  .escala-tab tr.total td { background: #f1f3f5; font-weight: 600; border-bottom: 2px solid #adb5bd; }
+  .escala-tab td.rotulo { text-align: left; color: #6c757d; font-size: .8rem; }
+  .setor-titulo { font-weight: 700; letter-spacing: .03em; }
+  @media print {
+    .no-print, nav, header, footer { display: none !important; }
+    .card { border: 0 !important; box-shadow: none !important; }
+    .setor-bloco { break-inside: avoid; }
+  }
+</style>
+<div class="container-fluid px-4 py-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0"><i class="fas fa-user-clock me-2"></i>Escala de funcionários</h1>
+    <div class="d-flex gap-2 no-print">
+      {% if mostrar_inativos %}
+      <a href="?" class="btn btn-outline-secondary btn-sm">Ocultar inativos</a>
+      {% else %}
+      <a href="?inativos=1" class="btn btn-outline-secondary btn-sm">Mostrar inativos</a>
+      {% endif %}
+      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.print()">
+        <i class="fas fa-print me-1"></i> Imprimir
+      </button>
+      <a href="{% url 'escala:funcionario_create' %}" class="btn btn-primary btn-sm">
+        <i class="fas fa-plus me-1"></i> Novo funcionário
+      </a>
+    </div>
+  </div>
+
+  {% include 'parcial/_messages.html' %}
+
+  {% for grupo in setores %}
+  <div class="card shadow-sm mb-4 setor-bloco">
+    <div class="card-header bg-white setor-titulo">{{ grupo.setor }}</div>
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm mb-0 align-middle escala-tab">
+        <thead class="table-light">
+          <tr>
+            <th style="min-width:180px" class="text-start">Funcionário</th>
+            <th></th>
+            {% for d in dias_curtos %}<th>{{ d }}</th>{% endfor %}
+            <th>Semana</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for q in grupo.quadros %}
+            {% for linha in q.linhas %}
+            <tr>
+              {% if forloop.first %}
+              <td class="nome" rowspan="5">
+                <a href="{% url 'escala:funcionario_update' q.funcionario.pk %}">{{ q.funcionario.nome }}</a>
+                {% if not q.funcionario.ativo %}<span class="badge bg-secondary ms-1">Inativo</span>{% endif %}
+                {% if q.funcionario.cargo %}<div class="small text-muted fw-normal">{{ q.funcionario.cargo }}</div>{% endif %}
+                {% if q.funcionario.usuario %}<div class="small text-muted fw-normal"><i class="fas fa-user"></i> {{ q.funcionario.usuario.username }}</div>{% endif %}
+              </td>
+              {% endif %}
+              <td class="rotulo">{{ linha.rotulo }}</td>
+              {% for v in linha.valores %}<td>{{ v|time:"H:i"|default:"" }}</td>{% endfor %}
+              <td></td>
+            </tr>
+            {% endfor %}
+            <tr class="total">
+              <td class="rotulo">Horas</td>
+              {% for t in q.totais %}<td>{{ t }}</td>{% endfor %}
+              <td>{{ q.total_semana }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% empty %}
+  <div class="alert alert-info">
+    Nenhum funcionário cadastrado nesta empresa.
+    <a href="{% url 'escala:funcionario_create' %}">Cadastre o primeiro</a>.
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

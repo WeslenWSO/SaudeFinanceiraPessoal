@@ -42,6 +42,7 @@ SECOES_MENU: tuple[MenuSecaoDef, ...] = (
     MenuSecaoDef('financeiro', 'Financeiro', 'fa-wallet', 'dropdown-financeiro', 'trigger-financeiro'),
     MenuSecaoDef('relatorios', 'Relatórios', 'fa-chart-bar', 'dropdown-relatorios', 'trigger-relatorios'),
     MenuSecaoDef('tarefas', 'Tarefas', 'fa-tasks', 'dropdown-tarefas', 'trigger-tarefas'),
+    MenuSecaoDef('pessoal', 'Pessoal', 'fa-user-clock', 'dropdown-pessoal', 'trigger-pessoal'),
     MenuSecaoDef('meta_academia', 'Meta Academia', 'fa-dumbbell', 'dropdown-meta-academia', 'trigger-meta-academia'),
     MenuSecaoDef('links_uteis', 'Links úteis', 'fa-link', 'dropdown-links-uteis', 'trigger-links-uteis'),
 )
@@ -95,6 +96,8 @@ ITENS_MENU: tuple[MenuItemDef, ...] = (
         'faturamento_cancelados', 'Cancelados / Desistência / Deletados', 'fa-ban', 'faturamento',
         url_name='faturamento_medico:listar_cancelados', permissao='faturamento_medico',
     ),
+    MenuItemDef('escala', 'Escala de funcionários', 'fa-user-clock', 'pessoal', url_name='escala:semanal'),
+    MenuItemDef('minha_escala', 'Minha escala', 'fa-calendar-day', 'pessoal', url_name='escala:minha_escala'),
     MenuItemDef('agendador_tarefas', 'Agendador de Tarefas', 'fa-calendar-check', 'tarefas', url_name='agendador_tarefas:listar'),
     MenuItemDef(
         'dashboard_academia', 'Dashboard de Academia', 'fa-chart-line', 'meta_academia',
