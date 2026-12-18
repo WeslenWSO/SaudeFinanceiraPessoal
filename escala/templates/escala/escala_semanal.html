@@ -6,6 +6,7 @@
   .escala-tab td.nome { text-align: left; font-weight: 600; }
   .escala-tab tr.total td { background: #f1f3f5; font-weight: 600; border-bottom: 2px solid #adb5bd; }
   .escala-tab td.rotulo { text-align: left; color: #6c757d; font-size: .8rem; }
+  .escala-tab tr.local td:not(.nome) { background: #fde8dc; font-weight: 700; font-size: .75rem; white-space: normal; }
   .setor-titulo { font-weight: 700; letter-spacing: .03em; }
   @media print {
     .no-print, nav, header, footer { display: none !important; }
@@ -48,16 +49,19 @@
         </thead>
         <tbody>
           {% for q in grupo.quadros %}
-            {% for linha in q.linhas %}
-            <tr>
-              {% if forloop.first %}
-              <td class="nome" rowspan="5">
+            <tr class="local">
+              <td class="nome" rowspan="6">
                 <a href="{% url 'escala:funcionario_update' q.funcionario.pk %}">{{ q.funcionario.nome }}</a>
                 {% if not q.funcionario.ativo %}<span class="badge bg-secondary ms-1">Inativo</span>{% endif %}
                 {% if q.funcionario.cargo %}<div class="small text-muted fw-normal">{{ q.funcionario.cargo }}</div>{% endif %}
                 {% if q.funcionario.usuario %}<div class="small text-muted fw-normal"><i class="fas fa-user"></i> {{ q.funcionario.usuario.username }}</div>{% endif %}
               </td>
-              {% endif %}
+              <td class="rotulo">Local</td>
+              {% for l in q.locais %}<td>{{ l }}</td>{% endfor %}
+              <td></td>
+            </tr>
+            {% for linha in q.linhas %}
+            <tr>
               <td class="rotulo">{{ linha.rotulo }}</td>
               {% for v in linha.valores %}<td>{{ v|time:"H:i"|default:"" }}</td>{% endfor %}
               <td></td>

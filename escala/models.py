@@ -65,6 +65,10 @@ class JornadaDia(models.Model):
 
     funcionario = models.ForeignKey(Funcionario, on_delete=models.CASCADE, related_name='jornadas')
     dia_semana = models.PositiveSmallIntegerField('Dia da semana', choices=DIAS_SEMANA)
+    local = models.CharField(
+        'Local', max_length=80, blank=True,
+        help_text='Onde o funcionário fica no dia. Ex.: ELETROS, RECEPÇÃO+ENFERMARIA',
+    )
     entrada = models.TimeField('Entrada', null=True, blank=True)
     saida_intervalo = models.TimeField('Saída intervalo', null=True, blank=True)
     retorno_intervalo = models.TimeField('Retorno intervalo', null=True, blank=True)

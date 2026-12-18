@@ -74,6 +74,21 @@ class EscalaTests(TestCase):
         self.assertEqual(self.beatriz.setor, 'RECEPCAO')
         self.assertEqual(self.beatriz.minutos_semana(), 42 * 60)
 
+    def test_local_do_dia(self):
+        self._login(self.gestor)
+        dados = {
+            'nome': 'JOAO', 'setor': 'RECEPCAO', 'ativo': 'on',
+            'd0-local': 'eletros', 'd0-entrada': '13:00', 'd0-saida': '18:00',
+            'd4-local': 'RECEPCAO+ENFERMARIA', 'd4-entrada': '13:00', 'd4-saida_intervalo': '17:00',
+            'd4-retorno_intervalo': '18:00', 'd4-saida': '22:00',
+        }
+        self.client.post(reverse('escala:funcionario_create'), dados)
+        joao = Funcionario.objects.get(nome='JOAO')
+        self.assertEqual(joao.jornada_por_dia()[0].local, 'ELETROS')
+        self.assertEqual(joao.minutos_semana(), 13 * 60)
+        r = self.client.get(reverse('escala:semanal'))
+        self.assertContains(r, 'RECEPCAO+ENFERMARIA')
+
     def test_intervalo_incompleto_invalido(self):
         self._login(self.gestor)
         dados = {'nome': 'X', 'd0-entrada': '07:00', 'd0-saida_intervalo': '11:00', 'd0-saida': '17:00'}

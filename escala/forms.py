@@ -33,10 +33,20 @@ class FuncionarioForm(forms.ModelForm):
 class JornadaDiaForm(forms.Form):
     """Uma coluna (dia da semana) da grade de horários."""
 
+    local = forms.CharField(
+        required=False, max_length=80,
+        widget=forms.TextInput(attrs={
+            'class': 'form-control form-control-sm text-center', 'list': 'locais-escala',
+            'style': 'text-transform:uppercase', 'placeholder': 'Local',
+        }),
+    )
     entrada = forms.TimeField(required=False, widget=forms.TimeInput(attrs=_TIME, format='%H:%M'))
     saida_intervalo = forms.TimeField(required=False, widget=forms.TimeInput(attrs=_TIME, format='%H:%M'))
     retorno_intervalo = forms.TimeField(required=False, widget=forms.TimeInput(attrs=_TIME, format='%H:%M'))
     saida = forms.TimeField(required=False, widget=forms.TimeInput(attrs=_TIME, format='%H:%M'))
+
+    def clean_local(self):
+        return (self.cleaned_data.get('local') or '').strip().upper()
 
     def clean(self):
         c = super().clean()

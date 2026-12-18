@@ -26,6 +26,7 @@
       <table class="table table-sm table-bordered mb-0 text-center align-middle">
         <thead class="table-light"><tr><th></th>{% for d in dias_curtos %}<th>{{ d }}</th>{% endfor %}</tr></thead>
         <tbody>
+          <tr class="table-warning fw-semibold small"><td class="text-start">Local</td>{% for l in q.locais %}<td>{{ l }}</td>{% endfor %}</tr>
           {% for linha in q.linhas %}
           <tr><td class="text-start small text-muted">{{ linha.rotulo }}</td>{% for v in linha.valores %}<td>{{ v|time:"H:i"|default:"" }}</td>{% endfor %}</tr>
           {% endfor %}
@@ -50,11 +51,12 @@
           <td class="{% if not c.do_mes %}fora{% endif %}{% if c.hoje %} hoje{% endif %}">
             <div class="num">{{ c.data.day }}</div>
             {% if c.do_mes %}
-              {% if c.jornada %}
+              {% if c.jornada and c.jornada.local %}<div class="small fw-semibold text-primary">{{ c.jornada.local }}</div>{% endif %}
+              {% if c.jornada.entrada %}
               <div>{{ c.jornada.entrada|time:"H:i" }}–{% if c.jornada.saida_intervalo %}{{ c.jornada.saida_intervalo|time:"H:i" }}</div>
               <div>{{ c.jornada.retorno_intervalo|time:"H:i" }}–{% endif %}{{ c.jornada.saida|time:"H:i" }}</div>
               <div class="small text-muted">{{ c.jornada.total }}</div>
-              {% else %}
+              {% elif not c.jornada.local %}
               <div class="text-muted small">Folga</div>
               {% endif %}
             {% endif %}

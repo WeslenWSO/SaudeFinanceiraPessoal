@@ -49,9 +49,11 @@ def montar_quadro(funcionario: Funcionario) -> dict:
         for i, rot in enumerate(ROTULOS_MARCACAO)
     ]
     totais = [j.total if j else '' for j in dias]
+    locais = [j.local if j else '' for j in dias]
     minutos = sum(j.minutos for j in dias if j)
     return {
-        'funcionario': funcionario, 'linhas': linhas, 'totais': totais,
+        'funcionario': funcionario, 'linhas': linhas, 'totais': totais, 'locais': locais,
+        'tem_local': any(locais),
         'total_semana': formatar_minutos(minutos),
     }
 
@@ -85,7 +87,7 @@ def funcionario_form(request, pk=None):
     for dia, nome in DIAS_SEMANA:
         j = jornada.get(dia)
         inicial = {
-            'entrada': j.entrada, 'saida_intervalo': j.saida_intervalo,
+            'local': j.local, 'entrada': j.entrada, 'saida_intervalo': j.saida_intervalo,
             'retorno_intervalo': j.retorno_intervalo, 'saida': j.saida,
         } if j else None
         dias_forms.append({
@@ -102,7 +104,7 @@ def funcionario_form(request, pk=None):
                 func.save()
                 for d in dias_forms:
                     dados = d['form'].cleaned_data
-                    if dados.get('entrada'):
+                    if dados.get('entrada') or dados.get('local'):
                         JornadaDia.objects.update_or_create(
                             funcionario=func, dia_semana=d['dia'], defaults=dados,
                         )
@@ -112,8 +114,13 @@ def funcionario_form(request, pk=None):
             return redirect('escala:semanal')
         messages.error(request, 'Corrija os campos destacados.')
 
+    locais_usados = (
+        JornadaDia.objects.filter(funcionario__empresa_id=empresa_id).exclude(local='')
+        .values_list('local', flat=True).distinct().order_by('local')
+    )
     return render(request, 'escala/funcionario_form.html', {
         'form': form, 'object': obj, 'dias_forms': dias_forms, 'rotulos': ROTULOS_MARCACAO,
+        'locais_usados': locais_usados,
         'campos': ['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'],
     })
 

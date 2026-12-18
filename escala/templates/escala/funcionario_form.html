@@ -63,6 +63,10 @@
             </tr>
           </thead>
           <tbody>
+            <tr class="table-warning">
+              <td class="text-start small fw-semibold">Local</td>
+              {% for d in dias_forms %}<td>{{ d.form.local }}</td>{% endfor %}
+            </tr>
             {% for campo in campos %}
             <tr>
               <td class="text-start small text-muted">{% cycle 'Entrada' 'Saída intervalo' 'Retorno' 'Saída' %}</td>
@@ -85,8 +89,12 @@
         </table>
       </div>
       <div class="card-body py-2 small text-muted">
+        <strong>Local</strong>: onde o funcionário fica no dia (ex.: ELETROS, RECEPÇÃO+ENFERMARIA); os já usados aparecem como sugestão.
         Deixe o dia em branco para folga. Sem intervalo? Preencha só entrada e saída.
       </div>
+      <datalist id="locais-escala">
+        {% for l in locais_usados %}<option value="{{ l }}">{% endfor %}
+      </datalist>
     </div>
 
     <div class="d-flex gap-2">
@@ -99,6 +107,7 @@
 <script>
 (function () {
   const campos = ['entrada', 'saida_intervalo', 'retorno_intervalo', 'saida'];
+  const camposCopia = ['local', ...campos];
   const el = (dia, c) => document.querySelector(`[name="d${dia}-${c}"]`);
   const min = v => { if (!v) return null; const [h, m] = v.split(':').map(Number); return h * 60 + m; };
   const dif = (a, b) => (a == null || b == null) ? 0 : ((b - a + 1440) % 1440);
@@ -115,10 +124,10 @@
     document.getElementById('total-semana').textContent = fmt(semana) || '—';
   }
 
-  document.querySelectorAll('#grade-jornada input').forEach(i => i.addEventListener('input', recalcular));
+  document.querySelectorAll('#grade-jornada input[type=time]').forEach(i => i.addEventListener('input', recalcular));
   document.querySelectorAll('.copiar').forEach(btn => btn.addEventListener('click', () => {
     const dia = Number(btn.dataset.dia);
-    campos.forEach(c => { el(dia, c).value = el(dia - 1, c).value; });
+    camposCopia.forEach(c => { el(dia, c).value = el(dia - 1, c).value; });
     recalcular();
   }));
   recalcular();
