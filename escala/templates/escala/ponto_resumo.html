@@ -26,7 +26,7 @@
         <thead class="table-light">
           <tr>
             <th>Funcionário</th><th>Dias</th><th>Trabalhada</th><th>Prevista</th>
-            <th>Extra +</th><th>Extra −</th><th>Saldo do mês</th><th>Banco acumulado</th><th>Extra 100%</th><th></th>
+            <th>Extra +</th><th>Extra −</th><th>Saldo do mês</th><th>Fechamento</th><th>Banco acumulado</th><th>Extra 100%</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -40,18 +40,25 @@
             {% else %}
             <td colspan="6" class="text-muted small">Sem ponto importado no mês</td>
             {% endif %}
+            <td>
+              {% if l.fechamento %}
+                {% if l.fechamento.acao == "pagar" %}
+                  <span class="badge bg-success">{% if l.fechamento.ajuste_min < 0 %}Descontado{% else %}Pago{% endif %} {{ l.ajuste_fmt }}</span>
+                {% else %}<span class="badge bg-info text-dark">Mantido no banco</span>{% endif %}
+              {% else %}<span class="badge bg-light text-secondary border">Aberto</span>{% endif %}
+            </td>
             <td class="{% if l.acumulado_num > 0 %}pos{% elif l.acumulado_num < 0 %}neg{% endif %}">{{ l.acumulado_fmt }}</td>
             <td class="text-primary">{{ l.acumulado100 }}</td>
             <td><a class="btn btn-sm btn-outline-secondary" href="{% url 'escala:ponto_espelho' l.funcionario.pk ano mes %}">Espelho</a></td>
           </tr>
           {% empty %}
-          <tr><td colspan="10" class="text-muted">Nenhum funcionário ativo. Cadastre na Escala de funcionários.</td></tr>
+          <tr><td colspan="11" class="text-muted">Nenhum funcionário ativo. Cadastre na Escala de funcionários.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     <div class="card-body py-2 small text-muted">
-      Saldo = Extra + menos Extra − (tolerância de 10 min por dia). Banco acumulado soma todos os meses até este.
+      Saldo = Extra + menos Extra − (tolerância de 10 min por dia). Banco acumulado soma todos os meses até este, já descontando o que foi pago nos fechamentos.
       Extra 100% (feriado) fica separado, acumulado.
     </div>
   </div>

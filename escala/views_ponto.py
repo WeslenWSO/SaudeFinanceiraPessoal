@@ -1,7 +1,6 @@
 """Controle de ponto: importação (Excel/print), conferência, resumo do mês e espelho."""
 from __future__ import annotations
 
-import calendar
 import logging
 import unicodedata
 from datetime import date
@@ -10,11 +9,12 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
-from .models import Funcionario, RegistroPonto
-from .ponto import calcular_dia, hm, ler_excel, ler_imagem, para_data, para_hora, para_minutos, resumo
+from .models import FechamentoPonto, Funcionario, RegistroPonto
+from .ponto import banco_ate, calcular_dia, hm, ler_excel, ler_imagem, para_data, para_hora, para_minutos, resumo
 from .views import MESES, _ano_mes
 
 logger = logging.getLogger(__name__)
@@ -66,19 +66,22 @@ def _fmt_hora(t) -> str:
 def ponto_resumo(request):
     empresa_id = request.session['empresa_id']
     ano, mes = _ano_mes(request)
-    fim_mes = date(ano, mes, calendar.monthrange(ano, mes)[1])
     linhas = []
+    fechamentos = {
+        fc.funcionario_id: fc
+        for fc in FechamentoPonto.objects.filter(funcionario__empresa_id=empresa_id, ano=ano, mes=mes)
+    }
     for f in Funcionario.objects.filter(empresa_id=empresa_id, ativo=True).order_by('setor', 'nome'):
         regs = RegistroPonto.objects.filter(funcionario=f, data__year=ano, data__month=mes)
-        acum = RegistroPonto.objects.filter(funcionario=f, data__lte=fim_mes).aggregate(
-            e=Sum('extra_min'), fa=Sum('falta_min'), e100=Sum('extra100_min'))
+        banco = banco_ate(f, ano, mes)
         r = resumo(regs)
+        fc = fechamentos.get(f.pk)
         linhas.append({
             'funcionario': f, 'tem': bool(r['dias'] or regs.exists()), **{k: hm(v) for k, v in r.items() if k != 'dias'},
             'dias': r['dias'], 'saldo_num': r['saldo'], 'saldo_fmt': hm(r['saldo'], sinal=True),
-            'acumulado_num': (acum['e'] or 0) - (acum['fa'] or 0),
-            'acumulado_fmt': hm((acum['e'] or 0) - (acum['fa'] or 0), sinal=True),
-            'acumulado100': hm(acum['e100'] or 0),
+            'acumulado_num': banco['saldo'], 'acumulado_fmt': hm(banco['saldo'], sinal=True),
+            'acumulado100': hm(banco['extra100']),
+            'fechamento': fc, 'ajuste_fmt': hm(fc.ajuste_min, sinal=True) if fc else '',
         })
     ant = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
     prox = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
@@ -140,8 +143,16 @@ def ponto_conferir(request):
 
     if request.method == 'POST':
         func = Funcionario.objects.filter(pk=request.POST.get('funcionario'), empresa_id=empresa_id).first()
+        meses = {(int(l['data'][:4]), int(l['data'][5:7])) for l in imp['linhas']}
+        fechados = [
+            f'{fc.mes:02d}/{fc.ano}' for fc in FechamentoPonto.objects.filter(funcionario=func)
+            if (fc.ano, fc.mes) in meses
+        ] if func else []
         if not func:
             messages.error(request, 'Escolha o funcionário deste ponto.')
+        elif fechados:
+            messages.error(request, f'O ponto de {func.nome} em {", ".join(fechados)} já foi fechado. '
+                                    'Reabra o mês no espelho para importar de novo.')
         else:
             n = len(imp['linhas'])
             salvos = 0
@@ -199,10 +210,8 @@ def ponto_espelho(request, funcionario, ano, mes):
     func = get_object_or_404(Funcionario, pk=funcionario, empresa_id=request.session['empresa_id'])
     regs = list(RegistroPonto.objects.filter(funcionario=func, data__year=ano, data__month=mes).order_by('data'))
     r = resumo(regs)
-    fim_mes = date(ano, mes, calendar.monthrange(ano, mes)[1])
-    acum = RegistroPonto.objects.filter(funcionario=func, data__lte=fim_mes).aggregate(
-        e=Sum('extra_min'), fa=Sum('falta_min'))
-    acumulado = (acum['e'] or 0) - (acum['fa'] or 0)
+    acumulado = banco_ate(func, ano, mes)['saldo']
+    fechamento = FechamentoPonto.objects.filter(funcionario=func, ano=ano, mes=mes).first()
     linhas = [{
         'reg': x, 'semana': DIAS_SEMANA_LONGO[x.data.weekday()],
         'incompleta': calcular_dia(x.marcacoes, x.previsto_min, x.feriado)['incompleta'],
@@ -215,6 +224,77 @@ def ponto_espelho(request, funcionario, ano, mes):
         'func': func, 'linhas': linhas, 'tot': {k: hm(v) for k, v in r.items() if k != 'dias'},
         'dias': r['dias'], 'saldo': r['saldo'], 'saldo_fmt': hm(r['saldo'], sinal=True),
         'acumulado': acumulado, 'acumulado_fmt': hm(acumulado, sinal=True),
+        'fechamento': fechamento,
+        'fech_ajuste': hm(fechamento.ajuste_min, sinal=True) if fechamento else '',
+        'fech_ajuste100': hm(fechamento.ajuste100_min) if fechamento else '',
         'ano': ano, 'mes': mes, 'mes_nome': MESES[mes],
         'ano_ant': ant[0], 'mes_ant': ant[1], 'ano_prox': prox[0], 'mes_prox': prox[1],
     })
+
+
+# ---------------------------------------------------------------- fechamento do mês
+
+def _previa_fechamento(func, ano: int, mes: int) -> dict:
+    a_ano, a_mes = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
+    anterior = banco_ate(func, a_ano, a_mes)['saldo']
+    regs = RegistroPonto.objects.filter(funcionario=func, data__year=ano, data__month=mes)
+    saldo_mes = resumo(regs)['saldo']
+    return {
+        'anterior': anterior, 'saldo_mes': saldo_mes, 'total': anterior + saldo_mes,
+        'extra100_mes': sum(r.extra100_min for r in regs),
+        'extra100': banco_ate(func, ano, mes, incluir_fechamento_do_mes=False)['extra100'],
+        'tem_ponto': regs.exists(),
+    }
+
+
+@ponto_required
+def ponto_fechar(request, funcionario, ano, mes):
+    func = get_object_or_404(Funcionario, pk=funcionario, empresa_id=request.session['empresa_id'])
+    voltar = redirect('escala:ponto_espelho', funcionario=func.pk, ano=ano, mes=mes)
+    if FechamentoPonto.objects.filter(funcionario=func, ano=ano, mes=mes).exists():
+        messages.info(request, 'Este mês já está fechado.')
+        return voltar
+    p = _previa_fechamento(func, ano, mes)
+
+    if request.method == 'POST':
+        acao = request.POST.get('acao')
+        if acao not in (FechamentoPonto.PAGAR, FechamentoPonto.MANTER):
+            messages.error(request, 'Escolha: pagar e zerar, ou manter no banco.')
+        else:
+            pagar100 = request.POST.get('pagar_extra100') == 'on'
+            fc = FechamentoPonto.objects.create(
+                funcionario=func, ano=ano, mes=mes, acao=acao,
+                saldo_anterior_min=p['anterior'], saldo_mes_min=p['saldo_mes'],
+                ajuste_min=p['total'] if acao == FechamentoPonto.PAGAR else 0,
+                extra100_mes_min=p['extra100_mes'], ajuste100_min=p['extra100'] if pagar100 else 0,
+                observacao=(request.POST.get('observacao') or '')[:200], fechado_por=request.user,
+            )
+            if acao == FechamentoPonto.PAGAR:
+                txt = 'pagas' if fc.ajuste_min >= 0 else 'descontadas'
+                messages.success(request, f'Mês fechado: {hm(abs(fc.ajuste_min))} {txt}. '
+                                          'O banco começa o próximo mês zerado.')
+            else:
+                messages.success(request, f'Mês fechado: saldo de {hm(p["total"], sinal=True)} '
+                                          'mantido no banco para compensar em folga.')
+            return voltar
+
+    return render(request, 'escala/ponto_fechar.html', {
+        'func': func, 'ano': ano, 'mes': mes, 'mes_nome': MESES[mes], 'p': p,
+        'anterior_fmt': hm(p['anterior'], sinal=True), 'saldo_mes_fmt': hm(p['saldo_mes'], sinal=True),
+        'total_fmt': hm(p['total'], sinal=True), 'total_abs': hm(abs(p['total'])),
+        'extra100_fmt': hm(p['extra100']),
+    })
+
+
+@require_POST
+@ponto_required
+def ponto_reabrir(request, funcionario, ano, mes):
+    func = get_object_or_404(Funcionario, pk=funcionario, empresa_id=request.session['empresa_id'])
+    posterior = FechamentoPonto.objects.filter(funcionario=func).filter(
+        Q(ano__gt=ano) | Q(ano=ano, mes__gt=mes)).exists()
+    if posterior:
+        messages.error(request, 'Há um mês posterior já fechado. Reabra primeiro o mês mais recente.')
+    else:
+        FechamentoPonto.objects.filter(funcionario=func, ano=ano, mes=mes).delete()
+        messages.success(request, f'Mês {mes:02d}/{ano} reaberto: o saldo voltou para o banco de horas.')
+    return redirect('escala:ponto_espelho', funcionario=func.pk, ano=ano, mes=mes)

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Funcionario, JornadaDia, RegistroPonto
+from .models import FechamentoPonto, Funcionario, JornadaDia, RegistroPonto
 
 
 @admin.register(RegistroPonto)
@@ -22,3 +22,9 @@ class FuncionarioAdmin(admin.ModelAdmin):
     list_filter = ('empresa', 'ativo', 'setor')
     search_fields = ('nome', 'cargo', 'setor')
     inlines = [JornadaDiaInline]
+
+
+@admin.register(FechamentoPonto)
+class FechamentoPontoAdmin(admin.ModelAdmin):
+    list_display = ('funcionario', 'mes', 'ano', 'acao', 'saldo_anterior_min', 'saldo_mes_min', 'ajuste_min', 'fechado_em')
+    list_filter = ('acao', 'ano', 'funcionario__empresa')

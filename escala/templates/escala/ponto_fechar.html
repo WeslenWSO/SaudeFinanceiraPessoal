@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  .opcao { border: 2px solid #dee2e6; border-radius: .6rem; padding: 1rem; cursor: pointer; height: 100%; }
+  .opcao:has(input:checked) { border-color: #0d6efd; background: #f0f6ff; }
+  .conta td { padding: .35rem .75rem; } .conta td:last-child { text-align: right; font-weight: 600; }
+  .pos { color: #198754 !important; } .neg { color: #dc3545 !important; }
+</style>
+<div class="container-fluid px-4 py-3" style="max-width: 820px;">
+  <h1 class="h4 mb-1"><i class="fas fa-lock me-2"></i>Fechar mês — {{ func.nome }}</h1>
+  <p class="text-muted mb-3">{{ mes_nome }} de {{ ano }}</p>
+  {% include 'parcial/_messages.html' %}
+  {% if not p.tem_ponto %}
+  <div class="alert alert-warning">Não há ponto importado neste mês. Você pode fechar mesmo assim (só o saldo anterior entra).</div>
+  {% endif %}
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-header bg-white"><strong>Banco de horas</strong></div>
+    <table class="table mb-0 conta">
+      <tr><td>Saldo que veio do mês anterior</td><td class="{% if p.anterior > 0 %}pos{% elif p.anterior < 0 %}neg{% endif %}">{{ anterior_fmt }}</td></tr>
+      <tr><td>Saldo deste mês (Extra + − Extra −)</td><td class="{% if p.saldo_mes > 0 %}pos{% elif p.saldo_mes < 0 %}neg{% endif %}">{{ saldo_mes_fmt }}</td></tr>
+      <tr class="table-light"><td><strong>Saldo para fechar</strong></td><td class="fs-5 {% if p.total > 0 %}pos{% elif p.total < 0 %}neg{% endif %}">{{ total_fmt }}</td></tr>
+      <tr><td>Extra 100% (feriado) a pagar, acumulado</td><td class="text-primary">{{ extra100_fmt }}</td></tr>
+    </table>
+  </div>
+
+  <form method="post">
+    {% csrf_token %}
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="opcao d-block">
+          <input type="radio" name="acao" value="pagar" class="form-check-input me-1" required>
+          <strong>{% if p.total < 0 %}Descontar e zerar{% else %}Pagar e zerar{% endif %}</strong>
+          <div class="small text-muted mt-1">
+            {% if p.total < 0 %}As <strong>{{ total_abs }}</strong> devidas são descontadas{% else %}As <strong>{{ total_abs }}</strong> são pagas{% endif %}
+            e o banco começa o próximo mês em <strong>0:00</strong>.
+          </div>
+        </label>
+      </div>
+      <div class="col-md-6">
+        <label class="opcao d-block">
+          <input type="radio" name="acao" value="manter" class="form-check-input me-1">
+          <strong>Manter no banco</strong>
+          <div class="small text-muted mt-1">
+            O saldo de <strong>{{ total_fmt }}</strong> passa para o próximo mês, para ir abatendo em folga
+            (folga = dia com jornada prevista e sem trabalho, que desconta do banco).
+          </div>
+        </label>
+      </div>
+    </div>
+    {% if p.extra100 %}
+    <div class="form-check mb-3">
+      <input type="checkbox" class="form-check-input" name="pagar_extra100" id="pagar_extra100" checked>
+      <label class="form-check-label" for="pagar_extra100">Pagar também as <strong>{{ extra100_fmt }}</strong> de Extra 100% (feriado)</label>
+    </div>
+    {% endif %}
+    <div class="mb-3">
+      <label class="form-label" for="observacao">Observação (opcional)</label>
+      <input type="text" name="observacao" id="observacao" class="form-control" maxlength="200" placeholder="Ex.: pago na folha de dezembro">
+    </div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="fas fa-lock me-1"></i> Fechar mês</button>
+      <a href="{% url 'escala:ponto_espelho' func.pk ano mes %}" class="btn btn-outline-secondary">Voltar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

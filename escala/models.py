@@ -153,3 +153,44 @@ class RegistroPonto(models.Model):
         self.extra_min = r['extra']
         self.falta_min = r['falta']
         self.extra100_min = r['extra100']
+
+
+class FechamentoPonto(models.Model):
+    """Fechamento do mês: paga (zera) o saldo do banco de horas ou mantém para compensar em folga."""
+
+    PAGAR = 'pagar'
+    MANTER = 'manter'
+    ACOES = [(PAGAR, 'Pagar e zerar o saldo'), (MANTER, 'Manter no banco (compensar em folga)')]
+
+    funcionario = models.ForeignKey(Funcionario, on_delete=models.CASCADE, related_name='fechamentos')
+    ano = models.PositiveSmallIntegerField()
+    mes = models.PositiveSmallIntegerField()
+    acao = models.CharField('Ação', max_length=10, choices=ACOES)
+    saldo_anterior_min = models.IntegerField('Saldo anterior (min)', default=0)
+    saldo_mes_min = models.IntegerField('Saldo do mês (min)', default=0)
+    ajuste_min = models.IntegerField(
+        'Pago/descontado (min)', default=0,
+        help_text='Positivo = horas pagas; negativo = horas descontadas. Sai do banco.',
+    )
+    extra100_mes_min = models.PositiveIntegerField('Extra 100% do mês (min)', default=0)
+    ajuste100_min = models.PositiveIntegerField('Extra 100% pago (min)', default=0)
+    observacao = models.CharField('Observação', max_length=200, blank=True)
+    fechado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    fechado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Fechamento do ponto'
+        verbose_name_plural = 'Fechamentos do ponto'
+        ordering = ['-ano', '-mes', 'funcionario__nome']
+        constraints = [
+            models.UniqueConstraint(fields=['funcionario', 'ano', 'mes'], name='escala_fechamento_unico'),
+        ]
+
+    def __str__(self):
+        return f'{self.funcionario} {self.mes:02d}/{self.ano} — {self.get_acao_display()}'
+
+    @property
+    def saldo_final_min(self) -> int:
+        return self.saldo_anterior_min + self.saldo_mes_min - self.ajuste_min

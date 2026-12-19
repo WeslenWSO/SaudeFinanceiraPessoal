@@ -252,3 +252,31 @@ def resumo(registros) -> dict:
         'extra': extra, 'falta': falta, 'saldo': extra - falta,
         'extra100': sum(r.extra100_min for r in regs),
     }
+
+
+# ---------------------------------------------------------------- banco de horas com fechamentos
+
+def banco_ate(funcionario, ano: int, mes: int, incluir_fechamento_do_mes: bool = True) -> dict:
+    """
+    Banco de horas acumulado até o fim do mês informado:
+    soma (Extra + − Extra −) de todos os dias até lá, menos o que foi pago/descontado nos fechamentos.
+    Extra 100% acumula à parte, menos o que já foi pago.
+    """
+    import calendar as _cal
+
+    from django.db.models import Q, Sum
+
+    from .models import FechamentoPonto, RegistroPonto
+
+    fim = date(ano, mes, _cal.monthrange(ano, mes)[1])
+    r = RegistroPonto.objects.filter(funcionario=funcionario, data__lte=fim).aggregate(
+        e=Sum('extra_min'), f=Sum('falta_min'), e100=Sum('extra100_min'))
+    filtro = Q(ano__lt=ano) | Q(ano=ano, mes__lt=mes)
+    if incluir_fechamento_do_mes:
+        filtro |= Q(ano=ano, mes=mes)
+    aj = FechamentoPonto.objects.filter(filtro, funcionario=funcionario).aggregate(
+        a=Sum('ajuste_min'), a100=Sum('ajuste100_min'))
+    return {
+        'saldo': (r['e'] or 0) - (r['f'] or 0) - (aj['a'] or 0),
+        'extra100': (r['e100'] or 0) - (aj['a100'] or 0),
+    }

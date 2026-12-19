@@ -31,10 +31,36 @@
   </div>
   {% include 'parcial/_messages.html' %}
 
+  {% if fechamento %}
+  <div class="alert {% if fechamento.acao == 'pagar' %}alert-success{% else %}alert-info{% endif %} d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+    <div>
+      <i class="fas fa-lock me-1"></i> <strong>Mês fechado</strong> —
+      {% if fechamento.acao == 'pagar' %}
+        {% if fechamento.ajuste_min < 0 %}descontado{% else %}pago{% endif %} <strong>{{ fech_ajuste }}</strong>; banco zerado para o próximo mês.
+      {% else %}
+        saldo mantido no banco para compensar em folga.
+      {% endif %}
+      {% if fechamento.ajuste100_min %}Extra 100% pago: <strong>{{ fech_ajuste100 }}</strong>.{% endif %}
+      <span class="small text-muted">({{ fechamento.fechado_em|date:"d/m/Y H:i" }}{% if fechamento.fechado_por %} por {{ fechamento.fechado_por.username }}{% endif %}{% if fechamento.observacao %} · {{ fechamento.observacao }}{% endif %})</span>
+    </div>
+    <form method="post" action="{% url 'escala:ponto_reabrir' func.pk ano mes %}" class="no-print mb-0"
+          onsubmit="return confirm('Reabrir o mês? O que foi pago/descontado volta para o banco de horas.');">
+      {% csrf_token %}
+      <button class="btn btn-sm btn-outline-secondary"><i class="fas fa-lock-open me-1"></i> Reabrir</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="d-flex justify-content-end mb-2 no-print">
+    <a href="{% url 'escala:ponto_fechar' func.pk ano mes %}" class="btn btn-sm btn-warning">
+      <i class="fas fa-lock me-1"></i> Fechar mês (pagar ou manter saldo)
+    </a>
+  </div>
+  {% endif %}
+
   <div class="d-flex flex-wrap gap-2 mb-3">
     <div class="kpi"><div class="small text-muted">Trabalhada / Prevista</div><div class="v">{{ tot.trabalhado }} / {{ tot.previsto }}</div></div>
     <div class="kpi"><div class="small text-muted">Saldo do mês</div><div class="v {% if saldo > 0 %}text-success{% elif saldo < 0 %}text-danger{% endif %}">{{ saldo_fmt }}</div></div>
-    <div class="kpi"><div class="small text-muted">Banco de horas acumulado</div><div class="v {% if acumulado > 0 %}text-success{% elif acumulado < 0 %}text-danger{% endif %}">{{ acumulado_fmt }}</div></div>
+    <div class="kpi"><div class="small text-muted">Banco de horas {% if fechamento %}após o fechamento{% else %}acumulado{% endif %}</div><div class="v {% if acumulado > 0 %}text-success{% elif acumulado < 0 %}text-danger{% endif %}">{{ acumulado_fmt }}</div></div>
     <div class="kpi"><div class="small text-muted">Extra 100% (feriado)</div><div class="v text-primary">{{ tot.extra100 }}</div></div>
   </div>
 

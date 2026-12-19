@@ -8,7 +8,7 @@ from empresa.models import Empresa
 from usuario.menu import MARCADOR_MENU_CONFIGURADO
 from usuario.models import PermissaoMenuUsuario
 
-from .models import Funcionario, JornadaDia, RegistroPonto
+from .models import FechamentoPonto, Funcionario, JornadaDia, RegistroPonto
 
 
 def _liberar(user, *codigos):
@@ -199,3 +199,67 @@ class PontoTests(TestCase):
         self.client.force_login(outro)
         r = self.client.get(reverse('escala:ponto_resumo'))
         self.assertRedirects(r, reverse('escala:minha_escala'), fetch_redirect_response=False)
+
+
+class FechamentoTests(TestCase):
+    def setUp(self):
+        from datetime import date
+
+        self.empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        self.gestor = User.objects.create_user('rh', password='x')
+        _liberar(self.gestor, 'ponto')
+        self.f = Funcionario.objects.create(empresa=self.empresa, nome='LAURA')
+        # Novembro: +2:00 e −0:30 = +1:30 ; 1:00 de feriado
+        RegistroPonto.objects.create(funcionario=self.f, data=date(2026, 11, 3), extra_min=120)
+        RegistroPonto.objects.create(funcionario=self.f, data=date(2026, 11, 4), falta_min=30)
+        RegistroPonto.objects.create(funcionario=self.f, data=date(2026, 11, 15), extra100_min=60, feriado=True)
+        # Dezembro: folga compensatória de 1:00
+        RegistroPonto.objects.create(funcionario=self.f, data=date(2026, 12, 2), falta_min=60)
+        self.client.force_login(self.gestor)
+        s = self.client.session
+        s['empresa_id'] = self.empresa.pk
+        s.save()
+
+    def _banco(self, ano, mes):
+        from .ponto import banco_ate
+        return banco_ate(self.f, ano, mes)
+
+    def _fechar(self, acao, **extra):
+        return self.client.post(reverse('escala:ponto_fechar', args=[self.f.pk, 2026, 11]), {'acao': acao, **extra})
+
+    def test_manter_saldo_abate_em_folga(self):
+        self._fechar('manter')
+        self.assertEqual(self._banco(2026, 11)['saldo'], 90)
+        self.assertEqual(self._banco(2026, 12)['saldo'], 30)  # 1:30 − 1:00 de folga
+
+    def test_pagar_zera_para_proximo_mes(self):
+        self._fechar('pagar', pagar_extra100='on')
+        fc = FechamentoPonto.objects.get(funcionario=self.f)
+        self.assertEqual((fc.ajuste_min, fc.ajuste100_min), (90, 60))
+        self.assertEqual(self._banco(2026, 11), {'saldo': 0, 'extra100': 0})
+        self.assertEqual(self._banco(2026, 12)['saldo'], -60)
+
+    def test_reabrir_devolve_saldo(self):
+        self._fechar('pagar')
+        self.client.post(reverse('escala:ponto_reabrir', args=[self.f.pk, 2026, 11]))
+        self.assertFalse(FechamentoPonto.objects.exists())
+        self.assertEqual(self._banco(2026, 11)['saldo'], 90)
+
+    def test_nao_reabre_se_mes_posterior_fechado(self):
+        self._fechar('manter')
+        self.client.post(reverse('escala:ponto_fechar', args=[self.f.pk, 2026, 12]), {'acao': 'pagar'})
+        self.client.post(reverse('escala:ponto_reabrir', args=[self.f.pk, 2026, 11]))
+        self.assertEqual(FechamentoPonto.objects.count(), 2)
+        self.assertEqual(self._banco(2026, 12)['saldo'], 0)
+
+    def test_importacao_bloqueada_em_mes_fechado(self):
+        self._fechar('manter')
+        s = self.client.session
+        s['ponto_importacao'] = {'nome': '', 'origem': 'excel', 'arquivo': 'x.xlsx', 'funcionario': self.f.pk,
+                                 'linhas': [{'data': '2026-11-03', 'marcacoes': ['', '', '', ''],
+                                             'previsto': '8:00', 'feriado': False, 'observacao': ''}]}
+        s.save()
+        r = self.client.post(reverse('escala:ponto_conferir'),
+                             {'funcionario': self.f.pk, 'data_0': '03/11/2026', 'prev_0': '8:00'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(RegistroPonto.objects.get(funcionario=self.f, data='2026-11-03').extra_min, 120)
