@@ -9,9 +9,14 @@
 <div class="container-fluid px-4 py-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h4 mb-0"><i class="fas fa-fingerprint me-2"></i>Controle de ponto</h1>
+    <div class="d-flex gap-2">
+    <a href="{% url 'escala:ponto_saldo_inicial' %}" class="btn btn-outline-primary btn-sm">
+      <i class="fas fa-flag-checkered me-1"></i> Saldo de implantação
+    </a>
     <a href="{% url 'escala:ponto_importar' %}" class="btn btn-primary btn-sm">
       <i class="fas fa-file-import me-1"></i> Importar ponto (Excel ou print)
     </a>
+    </div>
   </div>
   {% include 'parcial/_messages.html' %}
 

@@ -342,3 +342,40 @@ class ModeloPlanilhaTests(TestCase):
         self.assertEqual(por_dia[20]['extra100'], 240)
         self.assertEqual(por_dia[7]['previsto'], 0)
         self.assertEqual(por_dia[4]['falta'], 528)  # dia útil em branco = falta
+
+
+class SaldoInicialTests(TestCase):
+    def setUp(self):
+        from datetime import date
+
+        self.empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        u = User.objects.create_user('rh', password='x')
+        _liberar(u, 'ponto')
+        self.f = Funcionario.objects.create(empresa=self.empresa, nome='ISABEL')
+        RegistroPonto.objects.create(funcionario=self.f, data=date(2026, 10, 5), extra_min=600)  # antes: ignorado
+        RegistroPonto.objects.create(funcionario=self.f, data=date(2026, 11, 3), extra_min=26)
+        self.client.force_login(u)
+        s = self.client.session
+        s['empresa_id'] = self.empresa.pk
+        s.save()
+
+    def _banco(self, ano, mes):
+        from .ponto import banco_ate
+        self.f.refresh_from_db()
+        return banco_ate(self.f, ano, mes)
+
+    def test_lancar_saldo_inicial(self):
+        self.client.post(reverse('escala:ponto_saldo_inicial'), {
+            f'ref_{self.f.pk}': '2026-11', f'saldo_{self.f.pk}': '-4:15', f'e100_{self.f.pk}': '8:00'})
+        self.assertEqual(self._banco(2026, 11), {'saldo': -255 + 26, 'extra100': 480})
+        self.assertEqual(self._banco(2026, 10), {'saldo': 0, 'extra100': 0})
+
+    def test_fechamento_considera_saldo_inicial(self):
+        self.client.post(reverse('escala:ponto_saldo_inicial'), {
+            f'ref_{self.f.pk}': '2026-11', f'saldo_{self.f.pk}': '+12:30'})
+        self.client.post(reverse('escala:ponto_fechar', args=[self.f.pk, 2026, 11]), {'acao': 'pagar'})
+        fc = FechamentoPonto.objects.get()
+        self.assertEqual((fc.saldo_anterior_min, fc.saldo_mes_min, fc.ajuste_min), (750, 26, 776))
+        self.assertEqual(self._banco(2026, 11)['saldo'], 0)
+        r = self.client.get(reverse('escala:ponto_saldo_inicial'))
+        self.assertContains(r, 'Já tem mês fechado')

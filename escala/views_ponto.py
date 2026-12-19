@@ -265,14 +265,14 @@ def ponto_espelho(request, funcionario, ano, mes):
 # ---------------------------------------------------------------- fechamento do mês
 
 def _previa_fechamento(func, ano: int, mes: int) -> dict:
-    a_ano, a_mes = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
-    anterior = banco_ate(func, a_ano, a_mes)['saldo']
     regs = RegistroPonto.objects.filter(funcionario=func, data__year=ano, data__month=mes)
     saldo_mes = resumo(regs)['saldo']
+    banco = banco_ate(func, ano, mes, incluir_fechamento_do_mes=False)
+    total = banco['saldo']  # inclui o saldo de implantação, se houver
     return {
-        'anterior': anterior, 'saldo_mes': saldo_mes, 'total': anterior + saldo_mes,
+        'anterior': total - saldo_mes, 'saldo_mes': saldo_mes, 'total': total,
         'extra100_mes': sum(r.extra100_min for r in regs),
-        'extra100': banco_ate(func, ano, mes, incluir_fechamento_do_mes=False)['extra100'],
+        'extra100': banco['extra100'],
         'tem_ponto': regs.exists(),
     }
 
@@ -283,6 +283,10 @@ def ponto_fechar(request, funcionario, ano, mes):
     voltar = redirect('escala:ponto_espelho', funcionario=func.pk, ano=ano, mes=mes)
     if FechamentoPonto.objects.filter(funcionario=func, ano=ano, mes=mes).exists():
         messages.info(request, 'Este mês já está fechado.')
+        return voltar
+    ref = func.banco_inicial_ref
+    if ref and date(ano, mes, 1) < ref:
+        messages.error(request, f'Este mês é anterior ao saldo de implantação ({ref:%m/%Y}); não entra no banco.')
         return voltar
     p = _previa_fechamento(func, ano, mes)
 
@@ -346,3 +350,55 @@ def ponto_modelo(request):
     resp = HttpResponse(conteudo, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = f'attachment; filename="{nome}"'
     return resp
+
+
+# ---------------------------------------------------------------- saldo de implantação
+
+@ponto_required
+def ponto_saldo_inicial(request):
+    """Lança o saldo que cada funcionário já tinha no banco de horas antes de usar o sistema."""
+    from .ponto import para_minutos_sinal
+
+    empresa_id = request.session['empresa_id']
+    funcionarios = list(Funcionario.objects.filter(empresa_id=empresa_id, ativo=True).order_by('setor', 'nome'))
+    com_fechamento = set(FechamentoPonto.objects.filter(
+        funcionario__empresa_id=empresa_id).values_list('funcionario_id', flat=True))
+
+    if request.method == 'POST':
+        alterados, erros = 0, []
+        for f in funcionarios:
+            if f.pk in com_fechamento:
+                continue
+            ref_txt = (request.POST.get(f'ref_{f.pk}') or '').strip()
+            saldo_txt = request.POST.get(f'saldo_{f.pk}') or ''
+            e100_txt = request.POST.get(f'e100_{f.pk}') or ''
+            if ref_txt:
+                try:
+                    a, m = ref_txt.split('-')[:2]
+                    ref = date(int(a), int(m), 1)
+                except ValueError:
+                    erros.append(f.nome)
+                    continue
+                novo = (ref, para_minutos_sinal(saldo_txt), para_minutos(e100_txt))
+            elif saldo_txt.strip() or e100_txt.strip():
+                erros.append(f.nome)
+                continue
+            else:
+                novo = (None, 0, 0)
+            if novo != (f.banco_inicial_ref, f.banco_inicial_min, f.banco_inicial_100_min):
+                f.banco_inicial_ref, f.banco_inicial_min, f.banco_inicial_100_min = novo
+                f.save(update_fields=['banco_inicial_ref', 'banco_inicial_min', 'banco_inicial_100_min'])
+                alterados += 1
+        if erros:
+            messages.error(request, 'Informe o mês de início para: ' + ', '.join(erros) + '.')
+        if alterados or not erros:
+            messages.success(request, f'Saldo de implantação salvo ({alterados} funcionário(s) alterado(s)).')
+        return redirect('escala:ponto_saldo_inicial')
+
+    linhas = [{
+        'f': f, 'bloqueado': f.pk in com_fechamento,
+        'ref': f.banco_inicial_ref.strftime('%Y-%m') if f.banco_inicial_ref else '',
+        'saldo': hm(f.banco_inicial_min, sinal=True) if f.banco_inicial_ref else '',
+        'e100': hm(f.banco_inicial_100_min) if f.banco_inicial_100_min else '',
+    } for f in funcionarios]
+    return render(request, 'escala/ponto_saldo_inicial.html', {'linhas': linhas})

@@ -44,6 +44,13 @@ class Funcionario(models.Model):
         help_text='Opcional. Vinculado, o funcionário vê a própria escala em «Minha escala».',
     )
     ativo = models.BooleanField('Ativo', default=True)
+    # Saldo de implantação do banco de horas (o que o funcionário já tinha antes de usar o sistema)
+    banco_inicial_ref = models.DateField(
+        'Saldo inicial a partir de', null=True, blank=True,
+        help_text='1º dia do mês em que o saldo inicial entra. Ponto anterior a esta data não conta no banco.',
+    )
+    banco_inicial_min = models.IntegerField('Saldo inicial do banco (min)', default=0)
+    banco_inicial_100_min = models.PositiveIntegerField('Extra 100% inicial (min)', default=0)
 
     class Meta:
         verbose_name = 'Funcionário'

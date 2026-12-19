@@ -269,17 +269,31 @@ def banco_ate(funcionario, ano: int, mes: int, incluir_fechamento_do_mes: bool =
     from .models import FechamentoPonto, RegistroPonto
 
     fim = date(ano, mes, _cal.monthrange(ano, mes)[1])
-    r = RegistroPonto.objects.filter(funcionario=funcionario, data__lte=fim).aggregate(
-        e=Sum('extra_min'), f=Sum('falta_min'), e100=Sum('extra100_min'))
+    regs = RegistroPonto.objects.filter(funcionario=funcionario, data__lte=fim)
     filtro = Q(ano__lt=ano) | Q(ano=ano, mes__lt=mes)
     if incluir_fechamento_do_mes:
         filtro |= Q(ano=ano, mes=mes)
-    aj = FechamentoPonto.objects.filter(filtro, funcionario=funcionario).aggregate(
-        a=Sum('ajuste_min'), a100=Sum('ajuste100_min'))
+    fechs = FechamentoPonto.objects.filter(filtro, funcionario=funcionario)
+    inicial = inicial100 = 0
+    ref = funcionario.banco_inicial_ref
+    if ref:  # saldo de implantação substitui tudo o que veio antes dele
+        if ref > fim:
+            return {'saldo': 0, 'extra100': 0}
+        regs = regs.filter(data__gte=ref)
+        fechs = fechs.filter(Q(ano__gt=ref.year) | Q(ano=ref.year, mes__gte=ref.month))
+        inicial, inicial100 = funcionario.banco_inicial_min, funcionario.banco_inicial_100_min
+    r = regs.aggregate(e=Sum('extra_min'), f=Sum('falta_min'), e100=Sum('extra100_min'))
+    aj = fechs.aggregate(a=Sum('ajuste_min'), a100=Sum('ajuste100_min'))
     return {
-        'saldo': (r['e'] or 0) - (r['f'] or 0) - (aj['a'] or 0),
-        'extra100': (r['e100'] or 0) - (aj['a100'] or 0),
+        'saldo': inicial + (r['e'] or 0) - (r['f'] or 0) - (aj['a'] or 0),
+        'extra100': inicial100 + (r['e100'] or 0) - (aj['a100'] or 0),
     }
+
+
+def para_minutos_sinal(valor) -> int:
+    """'-12:30' -> -750 ; '+5:00' ou '5:00' -> 300 ; '' -> 0."""
+    texto = str(valor or '').strip().replace('−', '-')
+    return -para_minutos(texto) if texto.startswith('-') else para_minutos(texto)
 
 
 # ---------------------------------------------------------------- feriados nacionais
