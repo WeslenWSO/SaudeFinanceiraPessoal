@@ -431,3 +431,23 @@ class CorrigirDiaTests(TestCase):
         FechamentoPonto.objects.create(funcionario=self.f, ano=2026, mes=10, acao='manter')
         self.client.post(reverse('escala:ponto_dia', args=[self.f.pk, '2026-10-02']), {'e': '08:00', 's': '17:00'})
         self.assertFalse(RegistroPonto.objects.exists())
+
+
+class EspelhoSaldoTests(TestCase):
+    def test_colunas_saldo_mes_e_acumulado(self):
+        from datetime import date
+
+        empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        u = User.objects.create_user('rh', password='x')
+        _liberar(u, 'ponto')
+        f = Funcionario.objects.create(empresa=empresa, nome='ISABEL', banco_inicial_ref=date(2026, 10, 1),
+                                       banco_inicial_min=12 * 60)
+        RegistroPonto.objects.create(funcionario=f, data=date(2026, 10, 1), extra_min=20)
+        RegistroPonto.objects.create(funcionario=f, data=date(2026, 10, 2), falta_min=480)
+        self.client.force_login(u)
+        s = self.client.session
+        s['empresa_id'] = empresa.pk
+        s.save()
+        r = self.client.get(reverse('escala:ponto_espelho', args=[f.pk, 2026, 10]))
+        self.assertEqual(r.context['saldo_anterior'], 720)
+        self.assertEqual([(l['mes_acum'], l['acum']) for l in r.context['linhas']], [(20, 740), (-460, 260)])

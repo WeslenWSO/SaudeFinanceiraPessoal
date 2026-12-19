@@ -250,12 +250,25 @@ def ponto_espelho(request, funcionario, ano, mes):
     r = resumo(regs)
     acumulado = banco_ate(func, ano, mes)['saldo']
     fechamento = FechamentoPonto.objects.filter(funcionario=func, ano=ano, mes=mes).first()
-    linhas = [{
-        'reg': x, 'semana': DIAS_SEMANA_LONGO[x.data.weekday()],
-        'incompleta': calcular_dia(x.marcacoes, x.previsto_min, x.feriado)['incompleta'],
-        'trabalhado': hm(x.trabalhado_min), 'previsto': hm(x.previsto_min), 'extra': hm(x.extra_min),
-        'falta': hm(x.falta_min), 'extra100': hm(x.extra100_min),
-    } for x in regs]
+    # saldo que vem de antes do mês (meses anteriores, fechamentos e saldo de implantação)
+    ref = func.banco_inicial_ref
+    if ref and date(ano, mes, 1) < ref:
+        saldo_anterior, correr = 0, False  # mês anterior à implantação: não entra no banco
+    else:
+        saldo_anterior = banco_ate(func, ano, mes, incluir_fechamento_do_mes=False)['saldo'] - r['saldo']
+        correr = True
+    linhas, corrente, no_mes = [], saldo_anterior, 0
+    for x in regs:
+        corrente += x.extra_min - x.falta_min
+        no_mes += x.extra_min - x.falta_min
+        linhas.append({
+            'reg': x, 'semana': DIAS_SEMANA_LONGO[x.data.weekday()],
+            'incompleta': calcular_dia(x.marcacoes, x.previsto_min, x.feriado)['incompleta'],
+            'trabalhado': hm(x.trabalhado_min), 'previsto': hm(x.previsto_min), 'extra': hm(x.extra_min),
+            'falta': hm(x.falta_min), 'extra100': hm(x.extra100_min),
+            'mes_acum': no_mes, 'mes_acum_fmt': hm(no_mes, sinal=True),
+            'acum': corrente, 'acum_fmt': hm(corrente, sinal=True) if correr else '—',
+        })
     ant = (ano - 1, 12) if mes == 1 else (ano, mes - 1)
     prox = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
     return render(request, 'escala/ponto_espelho.html', {
@@ -263,6 +276,7 @@ def ponto_espelho(request, funcionario, ano, mes):
         'dias': r['dias'], 'saldo': r['saldo'], 'saldo_fmt': hm(r['saldo'], sinal=True),
         'acumulado': acumulado, 'acumulado_fmt': hm(acumulado, sinal=True),
         'fechamento': fechamento,
+        'saldo_anterior': saldo_anterior, 'saldo_anterior_fmt': hm(saldo_anterior, sinal=True),
         'fech_ajuste': hm(fechamento.ajuste_min, sinal=True) if fechamento else '',
         'fech_ajuste100': hm(fechamento.ajuste100_min) if fechamento else '',
         'ano': ano, 'mes': mes, 'mes_nome': MESES[mes],

@@ -12,6 +12,9 @@
   .esp td.neg { background: #fff3e6; color: #e8590c; font-weight: 600; }
   .esp td.e100 { background: #e8f1fd; color: #0d6efd; font-weight: 600; }
   .esp tfoot td { background: #dbe7f3; font-weight: 700; }
+  .esp td.acum { font-weight: 700; background: #f8f9fa; }
+  .esp td.acum-pos { color: #198754; } .esp td.acum-neg { color: #dc3545; }
+  .esp tr.saldo-ant td { background: #f1f3f5; font-size: .85em; color: #495057; }
   .kpi { border-radius: .5rem; padding: .6rem 1rem; background: #fff; border: 1px solid #dee2e6; }
   .kpi .v { font-size: 1.25rem; font-weight: 700; }
   @media print { .no-print, nav, header, footer { display: none !important; } }
@@ -69,9 +72,10 @@
       <table class="table table-sm table-bordered mb-0 esp">
         <thead>
           <tr><th>Dia</th><th>Dia da semana</th><th>Entrada</th><th>Início do intervalo</th><th>Volta do intervalo</th><th>Saída</th>
-              <th>Trabalhada</th><th>Prevista</th><th>Extra +</th><th>Extra −</th><th>Extra 100%</th><th>Observações</th></tr>
+              <th>Trabalhada</th><th>Prevista</th><th>Extra +</th><th>Extra −</th><th>Extra 100%</th><th>Saldo do mês</th><th>Saldo acumulado</th><th>Observações</th></tr>
         </thead>
         <tbody>
+          <tr class="saldo-ant"><td colspan="11" class="text-end">Saldo anterior (meses anteriores / implantação)</td><td class="acum">0:00</td><td class="acum {% if saldo_anterior > 0 %}acum-pos{% elif saldo_anterior < 0 %}acum-neg{% endif %}">{{ saldo_anterior_fmt }}</td><td></td></tr>
           {% for l in linhas %}
           <tr class="{% if l.reg.feriado %}feriado{% elif l.reg.data.weekday == 6 %}fds{% endif %}">
             <td class="text-nowrap">{{ l.reg.data|date:"d/m/Y" }}{% if not fechamento %} <a href="{% url 'escala:ponto_dia' func.pk l.reg.data|date:"Y-m-d" %}" class="no-print text-secondary ms-1" title="Corrigir batida"><i class="fas fa-pen fa-xs"></i></a>{% endif %}</td>
@@ -84,16 +88,18 @@
             <td class="ext">{{ l.extra }}</td>
             <td class="neg">{{ l.falta }}</td>
             <td class="e100">{{ l.extra100 }}</td>
+            <td class="acum {% if l.mes_acum > 0 %}acum-pos{% elif l.mes_acum < 0 %}acum-neg{% endif %}">{{ l.mes_acum_fmt }}</td>
+            <td class="acum {% if l.acum > 0 %}acum-pos{% elif l.acum < 0 %}acum-neg{% endif %}">{{ l.acum_fmt }}</td>
             <td class="text-start">{{ l.reg.observacao }}</td>
           </tr>
           {% empty %}
-          <tr><td colspan="12" class="text-muted py-3">Sem ponto neste mês. <a href="{% url 'escala:ponto_importar' %}">Importar</a></td></tr>
+          <tr><td colspan="14" class="text-muted py-3">Sem ponto neste mês. <a href="{% url 'escala:ponto_importar' %}">Importar</a></td></tr>
           {% endfor %}
         </tbody>
         {% if linhas %}
         <tfoot>
           <tr><td colspan="6" class="text-end">TOTAL GERAL</td><td>{{ tot.trabalhado }}</td><td>{{ tot.previsto }}</td>
-              <td>{{ tot.extra }}</td><td>{{ tot.falta }}</td><td>{{ tot.extra100 }}</td><td class="text-start">{{ dias }} dias trabalhados</td></tr>
+              <td>{{ tot.extra }}</td><td>{{ tot.falta }}</td><td>{{ tot.extra100 }}</td><td>{{ saldo_fmt }}</td><td>{{ acumulado_fmt }}</td><td class="text-start">{{ dias }} dias trabalhados</td></tr>
         </tfoot>
         {% endif %}
       </table>
