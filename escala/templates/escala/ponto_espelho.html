@@ -64,7 +64,7 @@
     <div class="kpi"><div class="small text-muted">Trabalhada / Prevista</div><div class="v">{{ tot.trabalhado }} / {{ tot.previsto }}</div></div>
     <div class="kpi"><div class="small text-muted">Saldo do mês</div><div class="v {% if saldo > 0 %}text-success{% elif saldo < 0 %}text-danger{% endif %}">{{ saldo_fmt }}</div></div>
     <div class="kpi"><div class="small text-muted">Banco de horas {% if fechamento %}após o fechamento{% else %}acumulado{% endif %}</div><div class="v {% if acumulado > 0 %}text-success{% elif acumulado < 0 %}text-danger{% endif %}">{{ acumulado_fmt }}</div></div>
-    <div class="kpi"><div class="small text-muted">Extra 100% (feriado)</div><div class="v text-primary">{{ tot.extra100 }}</div></div>
+    <div class="kpi"><div class="small text-muted">Feriado trabalhado <span class="small">(× 2 no banco)</span></div><div class="v text-primary">{{ tot.extra100 }}</div></div>
   </div>
 
   <div class="card shadow-sm">
@@ -72,7 +72,7 @@
       <table class="table table-sm table-bordered mb-0 esp">
         <thead>
           <tr><th>Dia</th><th>Dia da semana</th><th>Entrada</th><th>Início do intervalo</th><th>Volta do intervalo</th><th>Saída</th>
-              <th>Trabalhada</th><th>Prevista</th><th>Extra +</th><th>Extra −</th><th>Extra 100%</th><th>Saldo do mês</th><th>Saldo acumulado</th><th>Observações</th></tr>
+              <th>Trabalhada</th><th>Prevista</th><th>Extra +</th><th>Extra −</th><th>Feriado trab.</th><th>Saldo do mês</th><th>Saldo acumulado</th><th>Observações</th></tr>
         </thead>
         <tbody>
           <tr class="saldo-ant"><td colspan="11" class="text-end">Saldo anterior (meses anteriores / implantação)</td><td class="acum">0:00</td><td class="acum {% if saldo_anterior > 0 %}acum-pos{% elif saldo_anterior < 0 %}acum-neg{% endif %}">{{ saldo_anterior_fmt }}</td><td></td></tr>

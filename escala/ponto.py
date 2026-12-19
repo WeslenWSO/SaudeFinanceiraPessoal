@@ -6,7 +6,8 @@ import re
 import unicodedata
 from datetime import date, datetime, time, timedelta
 
-TOLERANCIA_DIA_MIN = 10  # CLT art. 58 §1º: até 10 min no dia não conta
+TOLERANCIA_DIA_MIN = 10
+FATOR_FERIADO = 2  # feriado trabalhado conta em dobro no banco de horas  # CLT art. 58 §1º: até 10 min no dia não conta
 
 
 # ---------------------------------------------------------------- formatação
@@ -36,7 +37,8 @@ def calcular_dia(marcacoes: list[time | None], previsto_min: int, feriado: bool 
     """
     Trabalhado = soma dos pares de batidas presentes, na ordem (E–S intervalo, volta–S).
     Marcação faltando: conta só os pares completos (ex.: só entrada e início do intervalo).
-    Feriado: tudo vira Extra 100% (separado do banco comum).
+    Feriado: as horas trabalhadas entram em dobro no banco (Extra + = trabalhado × 2);
+    extra100 guarda as horas trabalhadas no feriado, só para informação.
     Senão: diferença para o previsto com tolerância de 10 min no dia.
     """
     presentes = [m for m in marcacoes if m]
@@ -44,6 +46,7 @@ def calcular_dia(marcacoes: list[time | None], previsto_min: int, feriado: bool 
     extra = falta = extra100 = 0
     if feriado:
         extra100 = trabalhado
+        extra = trabalhado * FATOR_FERIADO
     else:
         dif = trabalhado - (previsto_min or 0)
         if abs(dif) > TOLERANCIA_DIA_MIN:
@@ -287,7 +290,7 @@ def banco_ate(funcionario, ano: int, mes: int, incluir_fechamento_do_mes: bool =
             return {'saldo': 0, 'extra100': 0}
         regs = regs.filter(data__gte=ref)
         fechs = fechs.filter(Q(ano__gt=ref.year) | Q(ano=ref.year, mes__gte=ref.month))
-        inicial, inicial100 = funcionario.banco_inicial_min, funcionario.banco_inicial_100_min
+        inicial = funcionario.banco_inicial_min + funcionario.banco_inicial_100_min * FATOR_FERIADO
     r = regs.aggregate(e=Sum('extra_min'), f=Sum('falta_min'), e100=Sum('extra100_min'))
     aj = fechs.aggregate(a=Sum('ajuste_min'), a100=Sum('ajuste100_min'))
     return {

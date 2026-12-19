@@ -21,7 +21,6 @@
       <tr><td>Saldo que veio do mês anterior</td><td class="{% if p.anterior > 0 %}pos{% elif p.anterior < 0 %}neg{% endif %}">{{ anterior_fmt }}</td></tr>
       <tr><td>Saldo deste mês (Extra + − Extra −)</td><td class="{% if p.saldo_mes > 0 %}pos{% elif p.saldo_mes < 0 %}neg{% endif %}">{{ saldo_mes_fmt }}</td></tr>
       <tr class="table-light"><td><strong>Saldo para fechar</strong></td><td class="fs-5 {% if p.total > 0 %}pos{% elif p.total < 0 %}neg{% endif %}">{{ total_fmt }}</td></tr>
-      <tr><td>Extra 100% (feriado) a pagar, acumulado</td><td class="text-primary">{{ extra100_fmt }}</td></tr>
     </table>
   </div>
 
@@ -49,12 +48,6 @@
         </label>
       </div>
     </div>
-    {% if p.extra100 %}
-    <div class="form-check mb-3">
-      <input type="checkbox" class="form-check-input" name="pagar_extra100" id="pagar_extra100" checked>
-      <label class="form-check-label" for="pagar_extra100">Pagar também as <strong>{{ extra100_fmt }}</strong> de Extra 100% (feriado)</label>
-    </div>
-    {% endif %}
     <div class="mb-3">
       <label class="form-label" for="observacao">Observação (opcional)</label>
       <input type="text" name="observacao" id="observacao" class="form-control" maxlength="200" placeholder="Ex.: pago na folha de dezembro">

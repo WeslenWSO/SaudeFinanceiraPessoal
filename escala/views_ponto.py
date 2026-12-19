@@ -317,12 +317,11 @@ def ponto_fechar(request, funcionario, ano, mes):
         if acao not in (FechamentoPonto.PAGAR, FechamentoPonto.MANTER):
             messages.error(request, 'Escolha: pagar e zerar, ou manter no banco.')
         else:
-            pagar100 = request.POST.get('pagar_extra100') == 'on'
             fc = FechamentoPonto.objects.create(
                 funcionario=func, ano=ano, mes=mes, acao=acao,
                 saldo_anterior_min=p['anterior'], saldo_mes_min=p['saldo_mes'],
                 ajuste_min=p['total'] if acao == FechamentoPonto.PAGAR else 0,
-                extra100_mes_min=p['extra100_mes'], ajuste100_min=p['extra100'] if pagar100 else 0,
+                extra100_mes_min=p['extra100_mes'], ajuste100_min=0,
                 observacao=(request.POST.get('observacao') or '')[:200], fechado_por=request.user,
             )
             if acao == FechamentoPonto.PAGAR:
@@ -401,7 +400,7 @@ def ponto_saldo_inicial(request):
                 except ValueError:
                     erros.append(f.nome)
                     continue
-                novo = (ref, para_minutos_sinal(saldo_txt), para_minutos(e100_txt))
+                novo = (ref, para_minutos_sinal(saldo_txt), 0)
             elif saldo_txt.strip() or e100_txt.strip():
                 erros.append(f.nome)
                 continue

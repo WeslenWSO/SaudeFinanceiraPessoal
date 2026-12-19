@@ -31,7 +31,7 @@
         <thead class="table-light">
           <tr>
             <th>Funcionário</th><th>Dias</th><th>Trabalhada</th><th>Prevista</th>
-            <th>Extra +</th><th>Extra −</th><th>Saldo do mês</th><th>Fechamento</th><th>Banco acumulado</th><th>Extra 100%</th><th></th>
+            <th>Extra +</th><th>Extra −</th><th>Saldo do mês</th><th>Fechamento</th><th>Banco acumulado</th><th>Feriado trab.</th><th></th>
           </tr>
         </thead>
         <tbody>
@@ -53,7 +53,7 @@
               {% else %}<span class="badge bg-light text-secondary border">Aberto</span>{% endif %}
             </td>
             <td class="{% if l.acumulado_num > 0 %}pos{% elif l.acumulado_num < 0 %}neg{% endif %}">{{ l.acumulado_fmt }}</td>
-            <td class="text-primary">{{ l.acumulado100 }}</td>
+            <td class="text-primary">{% if l.tem %}{{ l.extra100 }}{% endif %}</td>
             <td><a class="btn btn-sm btn-outline-secondary" href="{% url 'escala:ponto_espelho' l.funcionario.pk ano mes %}">Espelho</a></td>
           </tr>
           {% empty %}
@@ -64,7 +64,7 @@
     </div>
     <div class="card-body py-2 small text-muted">
       Saldo = Extra + menos Extra − (tolerância de 10 min por dia). Banco acumulado soma todos os meses até este, já descontando o que foi pago nos fechamentos.
-      Extra 100% (feriado) fica separado, acumulado.
+      Feriado trabalhado conta em dobro no banco (já incluído no Extra +).
     </div>
   </div>
 </div>

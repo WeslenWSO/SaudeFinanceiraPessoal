@@ -188,10 +188,10 @@ class PontoTests(TestCase):
         self.assertEqual(RegistroPonto.objects.filter(funcionario=self.laura).count(), 6)
 
         r = self.client.get(reverse('escala:ponto_espelho', args=[self.laura.pk, 2026, 11]))
-        self.assertEqual(r.context['saldo_fmt'], '−2:11')  # +0:47 − 2:58
+        self.assertEqual(r.context['saldo_fmt'], '+22:11')  # +0:47 − 2:58
         self.assertEqual(r.context['tot']['extra100'], '12:11')
         r = self.client.get(reverse('escala:ponto_resumo'), {'ano': 2026, 'mes': 11})
-        self.assertContains(r, '−2:11')
+        self.assertContains(r, '+22:11')
 
     def test_ponto_exige_permissao(self):
         outro = User.objects.create_user('func', password='x')
@@ -235,8 +235,8 @@ class FechamentoTests(TestCase):
     def test_pagar_zera_para_proximo_mes(self):
         self._fechar('pagar', pagar_extra100='on')
         fc = FechamentoPonto.objects.get(funcionario=self.f)
-        self.assertEqual((fc.ajuste_min, fc.ajuste100_min), (90, 60))
-        self.assertEqual(self._banco(2026, 11), {'saldo': 0, 'extra100': 0})
+        self.assertEqual((fc.ajuste_min, fc.ajuste100_min), (90, 0))
+        self.assertEqual(self._banco(2026, 11)['saldo'], 0)
         self.assertEqual(self._banco(2026, 12)['saldo'], -60)
 
     def test_reabrir_devolve_saldo(self):
@@ -366,8 +366,8 @@ class SaldoInicialTests(TestCase):
 
     def test_lancar_saldo_inicial(self):
         self.client.post(reverse('escala:ponto_saldo_inicial'), {
-            f'ref_{self.f.pk}': '2026-11', f'saldo_{self.f.pk}': '-4:15', f'e100_{self.f.pk}': '8:00'})
-        self.assertEqual(self._banco(2026, 11), {'saldo': -255 + 26, 'extra100': 480})
+            f'ref_{self.f.pk}': '2026-11', f'saldo_{self.f.pk}': '-4:15'})
+        self.assertEqual(self._banco(2026, 11)['saldo'], -255 + 26)
         self.assertEqual(self._banco(2026, 10), {'saldo': 0, 'extra100': 0})
 
     def test_fechamento_considera_saldo_inicial(self):
@@ -451,3 +451,21 @@ class EspelhoSaldoTests(TestCase):
         r = self.client.get(reverse('escala:ponto_espelho', args=[f.pk, 2026, 10]))
         self.assertEqual(r.context['saldo_anterior'], 720)
         self.assertEqual([(l['mes_acum'], l['acum']) for l in r.context['linhas']], [(20, 740), (-460, 260)])
+
+
+class FeriadoEmDobroTests(TestCase):
+    def test_exemplo_anterior_2h_mais_feriado_8h(self):
+        from datetime import date, time
+
+        from .ponto import banco_ate, calcular_dia
+
+        c = calcular_dia([time(8), time(12), time(13), time(17)], 480, feriado=True)
+        self.assertEqual((c['trabalhado'], c['extra'], c['falta'], c['extra100']), (480, 960, 0, 480))
+        empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        f = Funcionario.objects.create(empresa=empresa, nome='ISABEL', banco_inicial_ref=date(2026, 10, 1),
+                                       banco_inicial_min=120)
+        reg = RegistroPonto(funcionario=f, data=date(2026, 10, 12), entrada=time(8), saida_intervalo=time(12),
+                            retorno_intervalo=time(13), saida=time(17), previsto_min=480, feriado=True)
+        reg.recalcular()
+        reg.save()
+        self.assertEqual(banco_ate(f, 2026, 10)['saldo'], 18 * 60)
