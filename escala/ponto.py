@@ -61,6 +61,12 @@ def calcular_dia(marcacoes: list[time | None], previsto_min: int, feriado: bool 
 # ---------------------------------------------------------------- conversões
 
 def para_hora(valor) -> time | None:
+    """Célula -> time. 00:00 conta como sem marcação (é o que os sistemas de ponto mostram no dia vazio)."""
+    t = _para_hora_bruta(valor)
+    return None if t == time(0, 0) else t
+
+
+def _para_hora_bruta(valor) -> time | None:
     """Célula -> time. Aceita time, datetime, timedelta, número Excel (fração do dia) e '07:58'."""
     if valor is None or valor == '':
         return None

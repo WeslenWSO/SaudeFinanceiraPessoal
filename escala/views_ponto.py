@@ -410,3 +410,41 @@ def ponto_saldo_inicial(request):
         'e100': hm(f.banco_inicial_100_min) if f.banco_inicial_100_min else '',
     } for f in funcionarios]
     return render(request, 'escala/ponto_saldo_inicial.html', {'linhas': linhas})
+
+
+# ---------------------------------------------------------------- corrigir um dia
+
+@ponto_required
+def ponto_dia(request, funcionario, data):
+    """Corrige as batidas, a jornada prevista, o feriado e a observação de um dia."""
+    func = get_object_or_404(Funcionario, pk=funcionario, empresa_id=request.session['empresa_id'])
+    dia = para_data(data)
+    if not dia:
+        messages.error(request, 'Data inválida.')
+        return redirect('escala:ponto_resumo')
+    voltar = redirect('escala:ponto_espelho', funcionario=func.pk, ano=dia.year, mes=dia.month)
+    if FechamentoPonto.objects.filter(funcionario=func, ano=dia.year, mes=dia.month).exists():
+        messages.error(request, 'Este mês está fechado. Reabra o mês para corrigir.')
+        return voltar
+    reg = RegistroPonto.objects.filter(funcionario=func, data=dia).first() or RegistroPonto(funcionario=func, data=dia)
+
+    if request.method == 'POST':
+        (reg.entrada, reg.saida_intervalo, reg.retorno_intervalo, reg.saida) = [
+            para_hora(request.POST.get(c)) for c in ('e', 'si', 'ri', 's')]
+        reg.previsto_min = para_minutos(request.POST.get('prev'))
+        if dia.weekday() == 6 and not trabalha_domingo(func):
+            reg.previsto_min = 0
+        reg.feriado = request.POST.get('feriado') == 'on'
+        reg.observacao = (request.POST.get('obs') or '')[:200]
+        reg.origem = 'manual'
+        reg.recalcular()
+        reg.save()
+        messages.success(request, f'{dia:%d/%m/%Y} corrigido: trabalhado {hm(reg.trabalhado_min)}, '
+                                  f'saldo do dia {hm(reg.extra_min - reg.falta_min, sinal=True)}.')
+        return voltar
+
+    return render(request, 'escala/ponto_dia.html', {
+        'func': func, 'dia': dia, 'reg': reg, 'semana': DIAS_SEMANA_LONGO[dia.weekday()],
+        'marc': [_fmt_hora(m) for m in reg.marcacoes], 'prev': hm(reg.previsto_min),
+        'domingo_folga': dia.weekday() == 6 and not trabalha_domingo(func),
+    })

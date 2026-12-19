@@ -74,7 +74,7 @@
         <tbody>
           {% for l in linhas %}
           <tr class="{% if l.reg.feriado %}feriado{% elif l.reg.data.weekday == 6 %}fds{% endif %}">
-            <td>{{ l.reg.data|date:"d/m/Y" }}</td>
+            <td class="text-nowrap">{{ l.reg.data|date:"d/m/Y" }}{% if not fechamento %} <a href="{% url 'escala:ponto_dia' func.pk l.reg.data|date:"Y-m-d" %}" class="no-print text-secondary ms-1" title="Corrigir batida"><i class="fas fa-pen fa-xs"></i></a>{% endif %}</td>
             <td>{{ l.semana }}</td>
             {% for m in l.reg.marcacoes %}
             <td class="{% if m %}marc{% elif l.incompleta %}falta-marc{% endif %}">{% if m %}{{ m|time:"H:i" }}{% elif l.incompleta %}Faltando{% endif %}</td>

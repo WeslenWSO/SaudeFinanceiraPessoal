@@ -398,3 +398,36 @@ class DomingoFolgaTests(TestCase):
                          {'funcionario': f.pk, 'data_0': '11/10/2026', 'prev_0': '8:00'})
         reg = RegistroPonto.objects.get(funcionario=f)
         self.assertEqual((reg.previsto_min, reg.falta_min), (0, 0))
+
+
+class CorrigirDiaTests(TestCase):
+    def setUp(self):
+        self.empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        u = User.objects.create_user('rh', password='x')
+        _liberar(u, 'ponto')
+        self.f = Funcionario.objects.create(empresa=self.empresa, nome='ISABEL')
+        self.client.force_login(u)
+        s = self.client.session
+        s['empresa_id'] = self.empresa.pk
+        s.save()
+
+    def test_meia_noite_e_sem_marcacao(self):
+        from datetime import time
+
+        from .ponto import para_hora
+        self.assertIsNone(para_hora('00:00'))
+        self.assertIsNone(para_hora(time(0, 0)))
+        self.assertEqual(para_hora('07:30'), time(7, 30))
+
+    def test_corrigir_dia(self):
+        url = reverse('escala:ponto_dia', args=[self.f.pk, '2026-10-02'])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        r = self.client.post(url, {'e': '12:40', 'si': '17:00', 'ri': '18:00', 's': '21:58', 'prev': '8:00', 'obs': 'ajuste'})
+        self.assertRedirects(r, reverse('escala:ponto_espelho', args=[self.f.pk, 2026, 10]))
+        reg = RegistroPonto.objects.get(funcionario=self.f, data='2026-10-02')
+        self.assertEqual((reg.trabalhado_min, reg.extra_min, reg.falta_min, reg.origem), (498, 18, 0, 'manual'))
+
+    def test_mes_fechado_nao_corrige(self):
+        FechamentoPonto.objects.create(funcionario=self.f, ano=2026, mes=10, acao='manter')
+        self.client.post(reverse('escala:ponto_dia', args=[self.f.pk, '2026-10-02']), {'e': '08:00', 's': '17:00'})
+        self.assertFalse(RegistroPonto.objects.exists())

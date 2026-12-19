@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<div class="container-fluid px-4 py-3" style="max-width: 720px;">
+  <h1 class="h4 mb-1"><i class="fas fa-pen me-2"></i>Corrigir batida — {{ func.nome }}</h1>
+  <p class="text-muted mb-3">{{ dia|date:"d/m/Y" }} · {{ semana }}</p>
+  {% include 'parcial/_messages.html' %}
+  <form method="post" class="card shadow-sm p-4">
+    {% csrf_token %}
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-md-3"><label class="form-label" for="e">Entrada</label>
+        <input type="time" name="e" id="e" class="form-control" value="{{ marc.0 }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label" for="si">Início intervalo</label>
+        <input type="time" name="si" id="si" class="form-control" value="{{ marc.1 }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label" for="ri">Volta intervalo</label>
+        <input type="time" name="ri" id="ri" class="form-control" value="{{ marc.2 }}"></div>
+      <div class="col-6 col-md-3"><label class="form-label" for="s">Saída</label>
+        <input type="time" name="s" id="s" class="form-control" value="{{ marc.3 }}"></div>
+    </div>
+    <div class="form-text mb-3">Deixe em branco a batida que não houve (use o × do campo ou apague). Dia sem nenhuma batida = não trabalhou.</div>
+    <div class="row g-3 mb-3 align-items-end">
+      <div class="col-6 col-md-3"><label class="form-label" for="prev">Jornada prevista</label>
+        <input type="text" name="prev" id="prev" class="form-control" value="{{ prev }}" placeholder="8:00" {% if domingo_folga %}readonly{% endif %}>
+      </div>
+      <div class="col-6 col-md-4">
+        <div class="form-check mb-2">
+          <input type="checkbox" class="form-check-input" name="feriado" id="feriado" {% if reg.feriado %}checked{% endif %}>
+          <label class="form-check-label" for="feriado">Feriado (horas vão para 100%)</label>
+        </div>
+      </div>
+    </div>
+    {% if domingo_folga %}<div class="alert alert-secondary py-2 small">Domingo é folga: jornada prevista 0:00.</div>{% endif %}
+    <div class="mb-3"><label class="form-label" for="obs">Observação</label>
+      <input type="text" name="obs" id="obs" class="form-control" maxlength="200" value="{{ reg.observacao }}" placeholder="Ex.: esqueceu de bater a saída"></div>
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Salvar dia</button>
+      <a href="{% url 'escala:ponto_espelho' func.pk dia.year dia.month %}" class="btn btn-outline-secondary">Voltar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

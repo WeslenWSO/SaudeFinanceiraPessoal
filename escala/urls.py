@@ -14,6 +14,7 @@ urlpatterns = [
     path('ponto/modelo/', views_ponto.ponto_modelo, name='ponto_modelo'),
     path('ponto/saldo-inicial/', views_ponto.ponto_saldo_inicial, name='ponto_saldo_inicial'),
     path('ponto/<int:funcionario>/<int:ano>/<int:mes>/', views_ponto.ponto_espelho, name='ponto_espelho'),
+    path('ponto/<int:funcionario>/dia/<str:data>/', views_ponto.ponto_dia, name='ponto_dia'),
     path('ponto/<int:funcionario>/<int:ano>/<int:mes>/fechar/', views_ponto.ponto_fechar, name='ponto_fechar'),
     path('ponto/<int:funcionario>/<int:ano>/<int:mes>/reabrir/', views_ponto.ponto_reabrir, name='ponto_reabrir'),
     path('minha/', views.minha_escala, name='minha_escala'),
