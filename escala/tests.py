@@ -379,3 +379,22 @@ class SaldoInicialTests(TestCase):
         self.assertEqual(self._banco(2026, 11)['saldo'], 0)
         r = self.client.get(reverse('escala:ponto_saldo_inicial'))
         self.assertContains(r, 'Já tem mês fechado')
+
+
+class DomingoFolgaTests(TestCase):
+    def test_domingo_previsto_zero_ao_salvar(self):
+        empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        u = User.objects.create_user('rh', password='x')
+        _liberar(u, 'ponto')
+        f = Funcionario.objects.create(empresa=empresa, nome='ISABEL')
+        self.client.force_login(u)
+        s = self.client.session
+        s['empresa_id'] = empresa.pk
+        s['ponto_importacao'] = {'nome': '', 'origem': 'excel', 'arquivo': 'x.xlsx', 'funcionario': f.pk,
+                                 'linhas': [{'data': '2026-10-11', 'marcacoes': ['', '', '', ''],
+                                             'previsto': '8:00', 'feriado': False, 'observacao': ''}]}
+        s.save()
+        self.client.post(reverse('escala:ponto_conferir'),
+                         {'funcionario': f.pk, 'data_0': '11/10/2026', 'prev_0': '8:00'})
+        reg = RegistroPonto.objects.get(funcionario=f)
+        self.assertEqual((reg.previsto_min, reg.falta_min), (0, 0))

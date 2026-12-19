@@ -442,3 +442,8 @@ def gerar_modelo(nome: str, ano: int, mes: int, previsto_por_dia: dict[int, int]
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def trabalha_domingo(funcionario) -> bool:
+    """Domingo é folga, a não ser que a escala do funcionário tenha jornada no domingo."""
+    return bool(funcionario) and funcionario.jornadas.filter(dia_semana=6).exists()

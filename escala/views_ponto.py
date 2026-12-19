@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .models import FechamentoPonto, Funcionario, RegistroPonto
-from .ponto import banco_ate, calcular_dia, hm, ler_excel, ler_imagem, ler_texto, para_data, para_hora, para_minutos, resumo
+from .ponto import banco_ate, trabalha_domingo, calcular_dia, hm, ler_excel, ler_imagem, ler_texto, para_data, para_hora, para_minutos, resumo
 from .views import MESES, _ano_mes
 
 logger = logging.getLogger(__name__)
@@ -149,6 +149,11 @@ def ponto_importar(request):
             return redirect('escala:ponto_importar')
 
         func_id = request.POST.get('funcionario') or _adivinhar_funcionario(dados['nome'], funcionarios)
+        func = funcionarios.filter(pk=func_id).first() if func_id else None
+        domingo_folga = not trabalha_domingo(func)
+        for l in dados['linhas']:
+            if domingo_folga and l['data'].weekday() == 6 and l['previsto']:
+                l['previsto'] = 0
         request.session[SESSAO] = {
             'nome': dados['nome'], 'origem': origem, 'arquivo': arq.name if arq else 'Texto colado',
             'funcionario': int(func_id) if func_id else None,
@@ -185,6 +190,7 @@ def ponto_conferir(request):
                                     'Reabra o mês no espelho para importar de novo.')
         else:
             n = len(imp['linhas'])
+            domingo_trabalha = trabalha_domingo(func)
             salvos = 0
             with transaction.atomic():
                 for i in range(n):
@@ -196,6 +202,8 @@ def ponto_conferir(request):
                         para_hora(request.POST.get(f'{c}_{i}')) for c in ('e', 'si', 'ri', 's')
                     ]
                     reg.previsto_min = para_minutos(request.POST.get(f'prev_{i}'))
+                    if dia.weekday() == 6 and not domingo_trabalha:
+                        reg.previsto_min = 0  # domingo = folga
                     reg.feriado = request.POST.get(f'fer_{i}') == 'on'
                     reg.observacao = (request.POST.get(f'obs_{i}') or '')[:200]
                     reg.origem = imp['origem']
