@@ -1,34 +1,100 @@
 {% extends 'base.html' %}
 {% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
 {% block conteudo %}
-<div class="container-fluid px-4 py-3" style="max-width: 760px;">
+<div class="container-fluid px-4 py-3" style="max-width: 860px;">
   <h1 class="h4 mb-3"><i class="fas fa-file-import me-2"></i>Importar ponto do mês</h1>
   {% include 'parcial/_messages.html' %}
-  <form method="post" enctype="multipart/form-data" class="card shadow-sm p-4" id="form-ponto">
-    {% csrf_token %}
-    <div class="mb-3">
-      <label class="form-label" for="arquivo">Arquivo do espelho de ponto</label>
-      <input type="file" name="arquivo" id="arquivo" class="form-control" required
-             accept=".xlsx,.xlsm,.png,.jpg,.jpeg,.webp">
-      <div class="form-text">
-        <strong>Excel (.xlsx)</strong> no formato do espelho (Dia, Entrada, Início/Volta do intervalo, Saída, Jornada prevista…)
-        ou <strong>print/foto</strong> da tela — o print é lido pela IA e você confere tudo antes de salvar.
+  <form method="get" action="{% url 'escala:ponto_modelo' %}" class="card shadow-sm p-3 mb-3 border-success">
+    <div class="fw-semibold mb-2"><i class="fas fa-file-excel text-success me-1"></i> 1. Baixe a planilha modelo, preencha e importe abaixo</div>
+    <div class="row g-2 align-items-end">
+      <div class="col-sm-5">
+        <label class="form-label small mb-0" for="m-func">Funcionário</label>
+        <select name="funcionario" id="m-func" class="form-select form-select-sm">
+          <option value="">Em branco</option>
+          {% for f in funcionarios %}<option value="{{ f.pk }}">{{ f.nome }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label small mb-0" for="m-mes">Mês</label>
+        <input type="month" id="m-mes" class="form-control form-control-sm" value="{{ mes_modelo }}" required>
+        <input type="hidden" name="ano" id="m-ano"><input type="hidden" name="mes" id="m-m">
+      </div>
+      <div class="col-sm-3">
+        <button type="submit" class="btn btn-success btn-sm w-100"><i class="fas fa-download me-1"></i> Baixar modelo</button>
       </div>
     </div>
+    <div class="form-text">Já vem com todos os dias do mês, feriados marcados e a jornada prevista da escala do funcionário (se cadastrada). Basta digitar os horários.</div>
+  </form>
+  <form method="post" enctype="multipart/form-data" class="card shadow-sm p-4" id="form-ponto">
+    {% csrf_token %}
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item"><button type="button" class="nav-link {% if not post.texto %}active{% endif %}" data-modo="arquivo">Arquivo (Excel ou print)</button></li>
+      <li class="nav-item"><button type="button" class="nav-link {% if post.texto %}active{% endif %}" data-modo="texto">Colar texto</button></li>
+    </ul>
+
+    <div id="modo-arquivo" class="mb-3" {% if post.texto %}hidden{% endif %}>
+      <label class="form-label" for="arquivo">Arquivo do espelho de ponto</label>
+      <input type="file" name="arquivo" id="arquivo" class="form-control" accept=".xlsx,.xlsm,.png,.jpg,.jpeg,.webp">
+      <div class="form-text">
+        <strong>Planilha modelo preenchida</strong> (ou outro Excel com as colunas Dia, Entrada, Início do Intervalo,
+        Volta do Intervalo, Saída, Jornada Prevista, Observações) ou <strong>print/foto</strong> da tela — o print é lido pela IA e você confere tudo antes de salvar.
+      </div>
+    </div>
+
+    <div id="modo-texto" class="mb-3" {% if not post.texto %}hidden{% endif %}>
+      <label class="form-label" for="texto">Cole as linhas do ponto</label>
+      <textarea name="texto" id="texto" class="form-control font-monospace" rows="10"
+                placeholder="03/11/2026	Terça-feira	Celetista…	07:24	12:00	13:00	17:38">{{ post.texto }}</textarea>
+      <div class="form-text">Copie a tabela do sistema de ponto (Dia, Dia da semana, Jornada, Entrada, Início e Volta do intervalo, Saída) e cole aqui. “Faltando” conta como sem marcação. Feriados nacionais são marcados sozinhos.</div>
+
+      <div class="border rounded p-3 mt-3 bg-light">
+        <div class="fw-semibold mb-2">Jornada prevista (quando o texto não traz a coluna “Jornada prevista”)</div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="previsto_origem" id="po-escala" value="escala" {% if post.previsto_origem != 'informar' %}checked{% endif %}>
+          <label class="form-check-label" for="po-escala">Usar a escala cadastrada do funcionário <span class="text-muted small">(se não tiver escala, usa os campos abaixo)</span></label>
+        </div>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="previsto_origem" id="po-informar" value="informar" {% if post.previsto_origem == 'informar' %}checked{% endif %}>
+          <label class="form-check-label" for="po-informar">Informar agora</label>
+        </div>
+        <div class="row g-2" style="max-width: 420px;">
+          <div class="col"><label class="form-label small mb-0" for="prev_semana">Segunda a sexta</label>
+            <input type="text" name="prev_semana" id="prev_semana" class="form-control form-control-sm" placeholder="ex.: 8:48" value="{{ post.prev_semana }}"></div>
+          <div class="col"><label class="form-label small mb-0" for="prev_sabado">Sábado</label>
+            <input type="text" name="prev_sabado" id="prev_sabado" class="form-control form-control-sm" placeholder="ex.: 0:00 ou 4:00" value="{{ post.prev_sabado }}"></div>
+        </div>
+        <div class="form-text">Domingo e feriado = 0:00. Dá para ajustar dia a dia na conferência.</div>
+      </div>
+    </div>
+
     <div class="mb-3">
       <label class="form-label" for="funcionario">Funcionário</label>
       <select name="funcionario" id="funcionario" class="form-select">
         <option value="">Identificar pelo nome do arquivo</option>
-        {% for f in funcionarios %}<option value="{{ f.pk }}">{{ f.nome }}</option>{% endfor %}
+        {% for f in funcionarios %}<option value="{{ f.pk }}" {% if post.funcionario == f.pk|stringformat:"s" %}selected{% endif %}>{{ f.nome }}</option>{% endfor %}
       </select>
+      <div class="form-text">Se o funcionário não estiver na lista, cadastre primeiro na <a href="{% url 'escala:funcionario_create' %}">Escala de funcionários</a>.</div>
     </div>
     <div class="d-flex gap-2">
-      <button type="submit" class="btn btn-primary" id="btn-ler"><i class="fas fa-search me-1"></i> Ler arquivo</button>
+      <button type="submit" class="btn btn-primary" id="btn-ler"><i class="fas fa-search me-1"></i> Ler e conferir</button>
       <a href="{% url 'escala:ponto_resumo' %}" class="btn btn-outline-secondary">Voltar</a>
     </div>
   </form>
 </div>
 <script>
+(() => {
+  const mes = document.getElementById('m-mes');
+  const sync = () => { const [a, m] = (mes.value || '').split('-'); document.getElementById('m-ano').value = a || ''; document.getElementById('m-m').value = m ? +m : ''; };
+  mes.addEventListener('change', sync); sync();
+})();
+document.querySelectorAll('[data-modo]').forEach(btn => btn.addEventListener('click', () => {
+  const modo = btn.dataset.modo;
+  document.querySelectorAll('[data-modo]').forEach(b => b.classList.toggle('active', b === btn));
+  document.getElementById('modo-arquivo').hidden = modo !== 'arquivo';
+  document.getElementById('modo-texto').hidden = modo !== 'texto';
+  if (modo === 'arquivo') document.getElementById('texto').value = '';
+  else document.getElementById('arquivo').value = '';
+}));
 document.getElementById('form-ponto').addEventListener('submit', () => {
   const b = document.getElementById('btn-ler'); b.disabled = true; b.textContent = 'Lendo… (o print pode levar alguns segundos)';
 });

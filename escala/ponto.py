@@ -280,3 +280,151 @@ def banco_ate(funcionario, ano: int, mes: int, incluir_fechamento_do_mes: bool =
         'saldo': (r['e'] or 0) - (r['f'] or 0) - (aj['a'] or 0),
         'extra100': (r['e100'] or 0) - (aj['a100'] or 0),
     }
+
+
+# ---------------------------------------------------------------- feriados nacionais
+
+def _pascoa(ano: int) -> date:
+    a, b, c = ano % 19, ano // 100, ano % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l_ = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l_) // 451
+    mes = (h + l_ - 7 * m + 114) // 31
+    dia = (h + l_ - 7 * m + 114) % 31 + 1
+    return date(ano, mes, dia)
+
+
+def feriados_nacionais(ano: int) -> dict[date, str]:
+    """Feriados nacionais (lei federal), inclusive Sexta-feira Santa; Carnaval e Corpus Christi ficam de fora (ponto facultativo)."""
+    fixos = {
+        (1, 1): 'Confraternização Universal', (4, 21): 'Tiradentes', (5, 1): 'Dia do Trabalho',
+        (9, 7): 'Independência', (10, 12): 'Nossa Senhora Aparecida', (11, 2): 'Finados',
+        (11, 15): 'Proclamação da República', (11, 20): 'Consciência Negra', (12, 25): 'Natal',
+    }
+    r = {date(ano, m, d): n for (m, d), n in fixos.items()}
+    r[_pascoa(ano) - timedelta(days=2)] = 'Sexta-feira Santa'
+    return r
+
+
+# ---------------------------------------------------------------- texto colado
+
+def ler_texto(texto: str) -> dict:
+    """
+    Lê linhas copiadas do sistema de ponto (colunas separadas por TAB):
+    Dia | Dia da semana | Jornada | Entrada | Início intervalo | Volta intervalo | Saída [| Trabalhada | Prevista | ... | Obs].
+    'Faltando' ou vazio = sem marcação. Previsto ausente fica None (vem da escala na importação).
+    """
+    linhas = []
+    for bruta in (texto or '').splitlines():
+        if not bruta.strip():
+            continue
+        campos = bruta.split('\t') if '\t' in bruta else re.split(r'\s{2,}', bruta.strip())
+        dia = para_data(campos[0]) if campos else None
+        if not dia:
+            continue
+        if '\t' in bruta and len(campos) >= 4:
+            marc_cels = (campos[3:7] + [''] * 4)[:4]
+            previsto = para_minutos(campos[8]) if len(campos) > 8 and campos[8].strip() else None
+            obs = campos[12].strip() if len(campos) > 12 else ''
+        else:  # sem TAB: pega os horários na ordem (perde a posição dos 'Faltando')
+            horas = re.findall(r'\b\d{1,2}:\d{2}\b', bruta)
+            marc_cels, previsto, obs = (horas + [''] * 4)[:4], None, ''
+        marc = [para_hora(c) for c in marc_cels]
+        feriado_nome = feriados_nacionais(dia.year).get(dia)
+        if feriado_nome and not obs:
+            obs = f'Feriado — {feriado_nome}'
+        nomes = ('entrada', 'saída intervalo', 'volta intervalo', 'saída')
+        faltando = [n for n, c in zip(nomes, marc_cels) if 'faltando' in _norm(c)]
+        if faltando and any(marc):  # batidas incompletas (dia todo 'Faltando' = não trabalhou)
+            obs = (obs + ' · ' if obs else '') + 'Faltando: ' + ', '.join(faltando)
+        linha = montar_linha(dia, marc, previsto or 0, obs)
+        linha['previsto'] = previsto  # None = completar pela escala
+        linhas.append(linha)
+    return {'nome': '', 'linhas': linhas}
+
+
+# ---------------------------------------------------------------- planilha modelo
+
+def gerar_modelo(nome: str, ano: int, mes: int, previsto_por_dia: dict[int, int] | None = None) -> bytes:
+    """Planilha .xlsx no formato que o importador lê: um dia por linha, horários a preencher."""
+    import calendar as _cal
+    import io
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    semana = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
+    previsto_por_dia = previsto_por_dia or {}
+    feriados = feriados_nacionais(ano)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f'{mes:02d}-{ano}'
+    ws['A1'] = f'Espelho de Ponto — {nome or "NOME DO FUNCIONÁRIO"}'
+    ws['A1'].font = Font(bold=True, size=14)
+    ws['A2'] = ('Preencha os horários como 07:30. Deixe em branco o que não houve. '
+                'Jornada prevista = horas que deveria trabalhar no dia (0:00 em folga/domingo). '
+                'Feriado trabalhado: escreva "feriado" em Observações.')
+    ws['A2'].font = Font(italic=True, color='666666', size=9)
+    ws.merge_cells('A2:H2')
+    ws['A2'].alignment = Alignment(wrap_text=True, vertical='top')
+    ws.row_dimensions[2].height = 30
+
+    cab = ['Dia', 'Dia da Semana', 'Entrada', 'Início do Intervalo', 'Volta do Intervalo', 'Saída',
+           'Jornada Prevista', 'Observações']
+    ws.append([])
+    ws.append(cab)
+    linha_cab = 4
+    fundo = PatternFill('solid', fgColor='1F2D44')
+    fino = Side(style='thin', color='BFBFBF')
+    for c in ws[linha_cab]:
+        c.font = Font(bold=True, color='FFFFFF')
+        c.fill = fundo
+        c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    ws.row_dimensions[linha_cab].height = 30
+
+    cinza = PatternFill('solid', fgColor='F2F2F2')
+    rosa = PatternFill('solid', fgColor='FDECEA')
+    amarelo = PatternFill('solid', fgColor='FFFBEA')
+    for d in range(1, _cal.monthrange(ano, mes)[1] + 1):
+        dia = date(ano, mes, d)
+        wd = dia.weekday()
+        fer = feriados.get(dia)
+        prev = 0 if fer else previsto_por_dia.get(wd, 0)
+        ws.append([dia, semana[wd], None, None, None, None, time(prev // 60, prev % 60),
+                   f'Feriado — {fer}' if fer else None])
+        r = ws.max_row
+        for col, cel in enumerate(ws[r], start=1):
+            cel.border = Border(top=fino, bottom=fino, left=fino, right=fino)
+            cel.alignment = Alignment(horizontal='center' if col < 8 else 'left')
+            if fer:
+                cel.fill = rosa
+            elif wd == 6:
+                cel.fill = cinza
+            elif 3 <= col <= 6:
+                cel.fill = amarelo
+        ws.cell(r, 1).number_format = 'DD/MM/YYYY'
+        for col in range(3, 8):
+            ws.cell(r, col).number_format = 'HH:MM'
+
+    ultima = ws.max_row
+    dv = DataValidation(type='time', operator='between', formula1='0', formula2='0.999305',
+                        allow_blank=True, showErrorMessage=True,
+                        errorTitle='Horário inválido', error='Digite o horário como 07:30.')
+    ws.add_data_validation(dv)
+    dv.add(f'C{linha_cab + 1}:G{ultima}')
+    for letra, larg in zip('ABCDEFGH', (12, 14, 10, 12, 12, 10, 11, 38)):
+        ws.column_dimensions[letra].width = larg
+    ws.freeze_panes = f'C{linha_cab + 1}'
+    ws.print_title_rows = f'{linha_cab}:{linha_cab}'
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.fitToWidth = 1
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

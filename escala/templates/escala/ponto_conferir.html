@@ -12,7 +12,7 @@
 <div class="container-fluid px-4 py-3">
   <h1 class="h4 mb-1">Conferir ponto importado</h1>
   <p class="small text-muted mb-3">
-    Arquivo <strong>{{ imp.arquivo }}</strong> ({% if imp.origem == 'imagem' %}print{% else %}Excel{% endif %})
+    Origem: <strong>{{ imp.arquivo }}</strong>{% if imp.origem == 'imagem' %} (print){% elif imp.origem == 'excel' %} (Excel){% endif %}
     {% if imp.nome %}· nome no arquivo: <strong>{{ imp.nome }}</strong>{% endif %}.
     Confira e corrija se precisar — os totais são recalculados ao salvar.
   </p>

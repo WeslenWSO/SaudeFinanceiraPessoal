@@ -263,3 +263,82 @@ class FechamentoTests(TestCase):
                              {'funcionario': self.f.pk, 'data_0': '03/11/2026', 'prev_0': '8:00'})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(RegistroPonto.objects.get(funcionario=self.f, data='2026-11-03').extra_min, 120)
+
+
+class TextoColadoTests(TestCase):
+    TEXTO = (
+        "02/11/2026\tSegunda-feira\tCeletista 220 horas fle...\t\t\t\t\n"
+        "03/11/2026\tTerça-feira\tCeletista 220 horas fle...\t07:24\t12:00\t13:00\t17:38\n"
+        "07/11/2026\tSábado\tCeletista 220 horas fle...\tFaltando\t\t\tFaltando\n"
+        "16/11/2026\tSegunda-feira\tCeletista 220 horas fle...\t07:33\t11:56\t13:01\tFaltando\n"
+        "18/11/2026\tQuarta-feira\tCeletista 220 horas fle...\t07:23\tFaltando\tFaltando\t17:51\n"
+        "20/11/2026\tSexta-feira\tCeletista 220 horas fle...\t07:19\t11:50\t12:55\t15:44\n"
+    )
+
+    def test_ler_texto(self):
+        from datetime import time
+
+        from .ponto import ler_texto
+
+        linhas = {l['data'].day: l for l in ler_texto(self.TEXTO)['linhas']}
+        self.assertEqual(len(linhas), 6)
+        self.assertTrue(linhas[2]['feriado'])            # Finados
+        self.assertTrue(linhas[20]['feriado'])           # Consciência Negra
+        self.assertEqual(linhas[20]['extra100'], 4 * 60 + 31 + 2 * 60 + 49)
+        self.assertEqual(linhas[3]['marcacoes'], [time(7, 24), time(12), time(13), time(17, 38)])
+        self.assertEqual(linhas[7]['marcacoes'], [None] * 4)
+        self.assertEqual(linhas[16]['marcacoes'][3], None)
+        self.assertEqual(linhas[18]['marcacoes'], [time(7, 23), None, None, time(17, 51)])
+        self.assertIsNone(linhas[3]['previsto'])
+
+    def test_importar_texto_com_jornada_informada(self):
+        empresa = Empresa.objects.create(razao='Clínica', cnpj='00000000000100')
+        u = User.objects.create_user('rh', password='x')
+        _liberar(u, 'ponto')
+        f = Funcionario.objects.create(empresa=empresa, nome='ISABEL')
+        self.client.force_login(u)
+        s = self.client.session
+        s['empresa_id'] = empresa.pk
+        s.save()
+        r = self.client.post(reverse('escala:ponto_importar'), {
+            'texto': self.TEXTO, 'funcionario': f.pk, 'previsto_origem': 'informar',
+            'prev_semana': '8:48', 'prev_sabado': '0:00'})
+        self.assertRedirects(r, reverse('escala:ponto_conferir'))
+        prev = {l['data']: l['previsto'] for l in self.client.session['ponto_importacao']['linhas']}
+        self.assertEqual(prev['2026-11-03'], '8:48')
+        self.assertEqual(prev['2026-11-07'], '0:00')
+        self.assertEqual(prev['2026-11-02'], '0:00')
+
+
+class ModeloPlanilhaTests(TestCase):
+    def test_modelo_volta_na_importacao(self):
+        """Gera o modelo, preenche dois dias e lê de volta com o mesmo importador."""
+        import io
+        from datetime import date, time
+
+        from openpyxl import load_workbook
+
+        from .ponto import gerar_modelo, ler_excel
+
+        wb = load_workbook(io.BytesIO(gerar_modelo('ISABEL', 2026, 11, {i: 528 for i in range(5)})))
+        ws = wb.active
+        linhas = {ws.cell(r, 1).value.date() if hasattr(ws.cell(r, 1).value, 'date') else ws.cell(r, 1).value: r
+                  for r in range(5, ws.max_row + 1)}
+        r3 = linhas[date(2026, 11, 3)]
+        for col, h in zip(range(3, 7), (time(7, 24), time(12), time(13), time(17, 38))):
+            ws.cell(r3, col).value = h
+        r20 = linhas[date(2026, 11, 20)]
+        ws.cell(r20, 3).value, ws.cell(r20, 6).value = time(7, 19), time(11, 19)
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+
+        dados = ler_excel(buf)
+        self.assertEqual(dados['nome'], 'ISABEL')
+        self.assertEqual(len(dados['linhas']), 30)
+        por_dia = {l['data'].day: l for l in dados['linhas']}
+        self.assertEqual((por_dia[3]['previsto'], por_dia[3]['trabalhado'], por_dia[3]['extra']), (528, 554, 26))
+        self.assertTrue(por_dia[20]['feriado'])
+        self.assertEqual(por_dia[20]['extra100'], 240)
+        self.assertEqual(por_dia[7]['previsto'], 0)
+        self.assertEqual(por_dia[4]['falta'], 528)  # dia útil em branco = falta

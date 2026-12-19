@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .models import FechamentoPonto, Funcionario, RegistroPonto
-from .ponto import banco_ate, calcular_dia, hm, ler_excel, ler_imagem, para_data, para_hora, para_minutos, resumo
+from .ponto import banco_ate, calcular_dia, hm, ler_excel, ler_imagem, ler_texto, para_data, para_hora, para_minutos, resumo
 from .views import MESES, _ano_mes
 
 logger = logging.getLogger(__name__)
@@ -93,18 +93,47 @@ def ponto_resumo(request):
 
 # ---------------------------------------------------------------- importar
 
+def _completar_previsto(linhas: list[dict], func, post) -> None:
+    """Dias sem 'Jornada prevista' no texto: feriado = 0; senão escala cadastrada; senão jornada informada na tela."""
+    escala = {d: j.minutos for d, j in func.jornada_por_dia().items()}
+    informado = {i: para_minutos(post.get('prev_semana')) for i in range(5)}
+    informado[5] = para_minutos(post.get('prev_sabado'))
+    informado[6] = 0
+    usar_escala = post.get('previsto_origem', 'escala') == 'escala'
+    for l in linhas:
+        if l['previsto'] is not None:
+            continue
+        wd = l['data'].weekday()
+        if l['feriado']:
+            prev = 0
+        elif usar_escala and escala:
+            prev = escala.get(wd, 0)
+        else:
+            prev = informado[wd]
+        l['previsto'] = prev
+        l.update(calcular_dia(l['marcacoes'], prev, l['feriado']))
+
+
 @ponto_required
 def ponto_importar(request):
     empresa_id = request.session['empresa_id']
     funcionarios = Funcionario.objects.filter(empresa_id=empresa_id, ativo=True).order_by('nome')
     if request.method == 'POST':
         arq = request.FILES.get('arquivo')
-        if not arq:
-            messages.error(request, 'Escolha o arquivo do ponto (Excel ou imagem).')
+        texto = (request.POST.get('texto') or '').strip()
+        if not arq and not texto:
+            messages.error(request, 'Escolha o arquivo do ponto (Excel ou imagem) ou cole o texto.')
             return redirect('escala:ponto_importar')
-        nome_arq = arq.name.lower()
+        if texto and not request.POST.get('funcionario'):
+            messages.error(request, 'Para texto colado, escolha o funcionário.')
+            return render(request, 'escala/ponto_importar.html', {
+                'funcionarios': funcionarios, 'post': request.POST, 'mes_modelo': date.today().strftime('%Y-%m')})
+        nome_arq = arq.name.lower() if arq else 'texto colado'
         try:
-            if nome_arq.endswith(('.xlsx', '.xlsm')):
+            if not arq:
+                dados, origem = ler_texto(texto), 'manual'
+                _completar_previsto(dados['linhas'], funcionarios.get(pk=request.POST['funcionario']), request.POST)
+            elif nome_arq.endswith(('.xlsx', '.xlsm')):
                 dados, origem = ler_excel(arq), 'excel'
             elif nome_arq.endswith(('.png', '.jpg', '.jpeg', '.webp')):
                 dados, origem = ler_imagem(arq.read()), 'imagem'
@@ -121,7 +150,7 @@ def ponto_importar(request):
 
         func_id = request.POST.get('funcionario') or _adivinhar_funcionario(dados['nome'], funcionarios)
         request.session[SESSAO] = {
-            'nome': dados['nome'], 'origem': origem, 'arquivo': arq.name,
+            'nome': dados['nome'], 'origem': origem, 'arquivo': arq.name if arq else 'Texto colado',
             'funcionario': int(func_id) if func_id else None,
             'linhas': [{
                 'data': l['data'].isoformat(), 'marcacoes': [_fmt_hora(m) for m in l['marcacoes']],
@@ -129,7 +158,8 @@ def ponto_importar(request):
             } for l in dados['linhas']],
         }
         return redirect('escala:ponto_conferir')
-    return render(request, 'escala/ponto_importar.html', {'funcionarios': funcionarios})
+    return render(request, 'escala/ponto_importar.html', {
+        'funcionarios': funcionarios, 'mes_modelo': date.today().strftime('%Y-%m')})
 
 
 @ponto_required
@@ -298,3 +328,21 @@ def ponto_reabrir(request, funcionario, ano, mes):
         FechamentoPonto.objects.filter(funcionario=func, ano=ano, mes=mes).delete()
         messages.success(request, f'Mês {mes:02d}/{ano} reaberto: o saldo voltou para o banco de horas.')
     return redirect('escala:ponto_espelho', funcionario=func.pk, ano=ano, mes=mes)
+
+
+@ponto_required
+def ponto_modelo(request):
+    """Baixa a planilha modelo do mês (com os dias e a jornada prevista da escala, se houver)."""
+    from django.http import HttpResponse
+
+    from .ponto import gerar_modelo
+
+    ano, mes = _ano_mes(request)
+    func = Funcionario.objects.filter(
+        pk=request.GET.get('funcionario') or 0, empresa_id=request.session['empresa_id']).first()
+    previsto = {d: j.minutos for d, j in func.jornada_por_dia().items()} if func else {}
+    conteudo = gerar_modelo(func.nome if func else '', ano, mes, previsto)
+    nome = f'ponto_{(func.nome if func else "modelo").replace(" ", "_")}_{mes:02d}-{ano}.xlsx'
+    resp = HttpResponse(conteudo, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp['Content-Disposition'] = f'attachment; filename="{nome}"'
+    return resp
