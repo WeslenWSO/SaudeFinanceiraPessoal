@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block nav_ %}{% include 'parcial/_nav.html' %}{% endblock %}
+{% block conteudo %}
+<style>
+  pre.cod { background: #1f2d44; color: #e9ecef; border-radius: .5rem; padding: .8rem 1rem; font-size: .82rem; white-space: pre-wrap; }
+</style>
+<div class="container-fluid px-4 py-3" style="max-width: 980px;">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+    <h1 class="h4 mb-0"><i class="fas fa-plug me-2"></i>API da tabela de preços</h1>
+    <a href="{% url 'servicos_medicos:tabela_list' %}" class="btn btn-outline-secondary btn-sm">Voltar à tabela</a>
+  </div>
+  <p class="text-muted small mb-3">Consulta <strong>só de leitura</strong> dos preços de <strong>{{ empresa }}</strong>, para integrações (ex.: agente de atendimento). Cada chave enxerga só esta empresa.</p>
+  {% include 'parcial/_messages.html' %}
+
+  {% if nova_chave %}
+  <div class="alert alert-warning">
+    <div class="fw-semibold mb-1"><i class="fas fa-key me-1"></i> Sua nova chave (copie agora — não aparece de novo):</div>
+    <div class="input-group">
+      <input type="text" class="form-control font-monospace" id="nova-chave" value="{{ nova_chave }}" readonly>
+      <button type="button" class="btn btn-dark" onclick="navigator.clipboard.writeText(document.getElementById('nova-chave').value); this.textContent='Copiada';">Copiar</button>
+    </div>
+    <div class="small mt-1">Guarde em local seguro (variável de ambiente do outro sistema). Não envie por e-mail ou chat.</div>
+  </div>
+  {% endif %}
+
+  <div class="card shadow-sm mb-3">
+    <div class="card-header bg-white"><strong>Chaves</strong></div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light"><tr><th>Nome / uso</th><th>Chave</th><th>Criada</th><th>Último uso</th><th>Situação</th><th></th></tr></thead>
+        <tbody>
+          {% for c in chaves %}
+          <tr>
+            <td>{{ c.nome }}</td>
+            <td class="font-monospace small">{{ c.prefixo }}…</td>
+            <td class="small">{{ c.criada_em|date:"d/m/Y H:i" }}{% if c.criada_por %} · {{ c.criada_por.username }}{% endif %}</td>
+            <td class="small">{{ c.ultimo_uso|date:"d/m/Y H:i"|default:"—" }}</td>
+            <td>{% if c.ativa %}<span class="badge bg-success">Ativa</span>{% else %}<span class="badge bg-secondary">Desativada</span>{% endif %}</td>
+            <td class="text-end">
+              <form method="post" class="d-inline">{% csrf_token %}
+                <input type="hidden" name="id" value="{{ c.pk }}">
+                {% if c.ativa %}
+                <button name="acao" value="desativar" class="btn btn-sm btn-outline-danger" onclick="return confirm('Desativar esta chave? Quem usa ela perde o acesso na hora.');">Desativar</button>
+                {% else %}
+                <button name="acao" value="ativar" class="btn btn-sm btn-outline-success">Reativar</button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="text-muted">Nenhuma chave ainda.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" class="card-body d-flex flex-wrap gap-2 align-items-end border-top">
+      {% csrf_token %}
+      <div><label class="form-label small mb-0" for="nome">Nome / uso da nova chave</label>
+        <input type="text" name="nome" id="nome" class="form-control form-control-sm" maxlength="100" placeholder="Ex.: Agente de atendimento" required></div>
+      <button name="acao" value="criar" class="btn btn-primary btn-sm"><i class="fas fa-key me-1"></i> Gerar chave</button>
+    </form>
+  </div>
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-white"><strong>Como usar</strong></div>
+    <div class="card-body small">
+      <p class="mb-1">Envie a chave no header <code>Authorization: Bearer &lt;chave&gt;</code> (ou <code>X-API-Key</code>). Só <code>GET</code>.</p>
+      <p class="fw-semibold mb-1 mt-3">1. Convênios e tabelas</p>
+      <pre class="cod">GET {{ base }}convenios/</pre>
+      <p class="fw-semibold mb-1 mt-3">2. Buscar preços</p>
+      <pre class="cod">GET {{ base }}precos/?q=doppler&amp;convenio=PP SAUDE&amp;limite=20</pre>
+      <table class="table table-sm small mb-2" style="max-width: 640px;">
+        <tr><td><code>q</code></td><td>palavras no nome ou código do serviço (sem acento; todas as palavras)</td></tr>
+        <tr><td><code>codigo</code></td><td>código exato do serviço (ex.: 80000049)</td></tr>
+        <tr><td><code>convenio</code></td><td>id ou nome do convênio</td></tr>
+        <tr><td><code>tabela</code></td><td>id da tabela (cabeçalho)</td></tr>
+        <tr><td><code>limite</code></td><td>1 a 100 (padrão 20)</td></tr>
+      </table>
+      <p class="fw-semibold mb-1">Resposta</p>
+      <pre class="cod">{
+  "total": 3, "retornados": 3, "moeda": "BRL",
+  "itens": [
+    {"id": 4180, "codigo": "80000046", "servico": "US – Doppler hepático",
+     "convenio": "PP SAUDE", "convenio_id": 7, "tabela": "TABELA - PP SAUDE", "tabela_id": 12,
+     "preco_sem_contraste": 280.0, "preco_com_contraste": 0.0}
+  ]
+}</pre>
+      <p class="fw-semibold mb-1">Exemplo (curl)</p>
+      <pre class="cod">curl -H "Authorization: Bearer SUA_CHAVE" "{{ base }}precos/?q=biopsia%20mama"</pre>
+      <p class="mb-0 text-muted">Erros: <code>401</code> chave ausente/inválida · <code>400</code> parâmetro inválido · <code>405</code> método diferente de GET.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

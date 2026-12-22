@@ -1,5 +1,8 @@
 from django.conf.urls.static import static
 from django.urls import path
+from django.contrib.auth.decorators import login_required
+
+from . import api_precos
 from .views import *
 
 from SaudeFinanceira import settings
@@ -22,6 +25,7 @@ urlpatterns = [
 
     # TabelaPreco
     path("tabela/", TabelaPrecoList.as_view(), name='tabela_list'),
+    path("api/chaves/", login_required(api_precos.chaves), name="api_chaves"),
     path("tabela/grid/atualizar/", TabelaPrecoGridAtualizarView.as_view(), name='tabela_grid_atualizar'),
     path("tabela/create/", TabelaPrecoCreate.as_view(), name='tabela_create'),
     path("tabela/replicar/", ReplicarTabelaPrecoView.as_view(), name='tabela_replicar'),

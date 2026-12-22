@@ -72,6 +72,7 @@ urlpatterns = [
     path('contasareceber/', include('contasareceber.urls', namespace='contasareceber')),
     path('faturamento_medico/', include('faturamento_medico.urls', namespace='faturamento_medico')),
     path('servicos_medicos/', include('servicos_medicos.urls', namespace='servicos_medicos')),
+    path('api/precos/v1/', include('servicos_medicos.urls_api', namespace='api_precos')),
     path('fluxo_de_caixa/', include('fluxo_de_caixa.urls', namespace='fluxo_de_caixa')),
     path('notafiscalentrada/', include('notafiscalentrada.urls', namespace='notafiscalentrada')),
     path('regraconciliacao/', include('regraConciliacao.urls', namespace='regraConciliacao')),

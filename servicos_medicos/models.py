@@ -117,3 +117,40 @@ class Cabecalho(models.Model):
 
     def __str__(self):
         return f"{self.empresa} - {self.convenio} - {self.nome_tabela}"
+
+
+class ChaveApiPrecos(models.Model):
+    """Chave de acesso à API (só leitura) da tabela de preços. Guarda apenas o hash da chave."""
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, verbose_name='Empresa')
+    nome = models.CharField('Nome / uso', max_length=100, help_text='Ex.: Agente de atendimento')
+    prefixo = models.CharField('Início da chave', max_length=16)
+    hash = models.CharField(max_length=64, unique=True)
+    ativa = models.BooleanField('Ativa', default=True)
+    criada_em = models.DateTimeField(auto_now_add=True)
+    criada_por = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    ultimo_uso = models.DateTimeField('Último uso', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Chave da API de preços'
+        verbose_name_plural = 'Chaves da API de preços'
+        ordering = ['-criada_em']
+
+    def __str__(self):
+        return f'{self.nome} ({self.prefixo}…)'
+
+    @staticmethod
+    def gerar_hash(chave: str) -> str:
+        import hashlib
+
+        return hashlib.sha256((chave or '').encode()).hexdigest()
+
+    @classmethod
+    def criar(cls, empresa, nome: str, usuario=None) -> tuple['ChaveApiPrecos', str]:
+        """Cria a chave e devolve (registro, chave em texto) — o texto só existe neste momento."""
+        import secrets
+
+        chave = 'sfp_' + secrets.token_urlsafe(32)
+        obj = cls.objects.create(empresa=empresa, nome=nome[:100], prefixo=chave[:12],
+                                 hash=cls.gerar_hash(chave), criada_por=usuario)
+        return obj, chave
