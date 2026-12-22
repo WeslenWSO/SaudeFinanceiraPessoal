@@ -69,3 +69,11 @@ class ApiPrecosTests(TestCase):
         comum = User.objects.create_user('func', password='x')
         self.client.force_login(comum)
         self.assertEqual(self.client.get(reverse('servicos_medicos:api_chaves')).status_code, 302)
+
+
+class ApiPrecosEnderecosTests(ApiPrecosTests):
+    def test_enderecos_alternativos(self):
+        for url in ('/api/precos/v1/', '/api/precos/v1/precos', '/api/precos/v1/precos/buscar', '/api/precos/v1/tabela'):
+            r = self.client.get(url, {'q': 'mama'}, **self.h)
+            self.assertEqual((url, r.status_code, r.json()['total']), (url, 200, 1))
+        self.assertEqual(self.client.get('/api/precos/v1/convenios', **self.h).status_code, 200)
