@@ -48,6 +48,12 @@ def chave_required(view):
     return _wrapped
 
 
+def _brl(valor) -> str | None:
+    if valor is None:
+        return None
+    return f'{valor:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
 def _num(valor):
     return float(valor) if valor is not None else None
 
@@ -69,7 +75,7 @@ def convenios(request):
 def precos(request):
     """
     Busca preços.  Parâmetros (todos opcionais):
-      q         texto no nome do serviço ou no código (sem acento, todas as palavras)
+      q         texto no nome do serviço ou no código (sem acento, todas as palavras); aceita também busca/servico/search
       codigo    código exato do serviço
       convenio  id ou nome do convênio
       tabela    id do cabeçalho (tabela)
@@ -94,7 +100,8 @@ def precos(request):
     if codigo:
         qs = qs.filter(codigo_servico__codigo=codigo)
 
-    palavras = _norm(g.get('q')).split()
+    texto = next((g.get(k) for k in ('q', 'busca', 'servico', 'search') if g.get(k)), '')
+    palavras = _norm(texto).split()
     itens, total = [], 0
     for t in qs.iterator():
         if palavras:
@@ -109,6 +116,8 @@ def precos(request):
                 'servico': t.codigo_servico.servicos,
                 'convenio': t.convenio.nome, 'convenio_id': t.convenio_id,
                 'tabela': t.cabecalho.nome_tabela if t.cabecalho else None, 'tabela_id': t.cabecalho_id,
+                'preco': _num(t.preco_apartamento),  # preço principal (sem contraste)
+                'preco_formatado': _brl(t.preco_apartamento),
                 'preco_sem_contraste': _num(t.preco_apartamento),
                 'preco_com_contraste': _num(t.preco_enfermaria),
             })

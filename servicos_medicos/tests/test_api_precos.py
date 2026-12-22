@@ -40,6 +40,8 @@ class ApiPrecosTests(TestCase):
         d = r.json()
         self.assertEqual(d['total'], 1)
         self.assertEqual(d['itens'][0]['preco_sem_contraste'], 1500.0)
+        self.assertEqual((d['itens'][0]['preco'], d['itens'][0]['preco_formatado']), (1500.0, '1.500,00'))
+        self.assertEqual(self.client.get(reverse('api_precos:precos'), {'busca': 'doppler'}, **self.h).json()['total'], 1)
         self.assertEqual(d['itens'][0]['convenio'], 'PP SAUDE')
         self.assertEqual(self.client.get(reverse('api_precos:precos'), {'codigo': '80000046'}, **self.h).json()['total'], 1)
         self.assertEqual(self.client.get(reverse('api_precos:precos'), {'convenio': 'OUTRO'}, **self.h).json()['total'], 0)

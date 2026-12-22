@@ -70,7 +70,7 @@
       <p class="fw-semibold mb-1 mt-3">2. Buscar preços</p>
       <pre class="cod">GET {{ base }}precos/?q=doppler&amp;convenio=PP SAUDE&amp;limite=20</pre>
       <table class="table table-sm small mb-2" style="max-width: 640px;">
-        <tr><td><code>q</code></td><td>palavras no nome ou código do serviço (sem acento; todas as palavras)</td></tr>
+        <tr><td><code>q</code></td><td>palavras no nome ou código do serviço (sem acento; todas as palavras). Também aceita <code>busca</code>, <code>servico</code> ou <code>search</code></td></tr>
         <tr><td><code>codigo</code></td><td>código exato do serviço (ex.: 80000049)</td></tr>
         <tr><td><code>convenio</code></td><td>id ou nome do convênio</td></tr>
         <tr><td><code>tabela</code></td><td>id da tabela (cabeçalho)</td></tr>
@@ -82,6 +82,7 @@
   "itens": [
     {"id": 4180, "codigo": "80000046", "servico": "US – Doppler hepático",
      "convenio": "PP SAUDE", "convenio_id": 7, "tabela": "TABELA - PP SAUDE", "tabela_id": 12,
+     "preco": 280.0, "preco_formatado": "280,00",
      "preco_sem_contraste": 280.0, "preco_com_contraste": 0.0}
   ]
 }</pre>
