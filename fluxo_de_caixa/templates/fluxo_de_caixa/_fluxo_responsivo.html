@@ -91,8 +91,8 @@
   width: 100%;
   text-align: center;
   font-size: 0.7rem;
-  color: #6c757d;
-  background: linear-gradient(transparent, rgba(255,255,255,0.95));
+  color: light-dark(#6c757d, #a9b4c2);
+  background: linear-gradient(transparent, light-dark(rgba(255,255,255,0.95), #121412));
   padding: 0.35rem 0.5rem;
   pointer-events: none;
 }
@@ -108,7 +108,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #f8f9fa;
+  background: light-dark(#f8f9fa, #1a1d1a);
   box-shadow: 0 1px 0 #dee2e6;
 }
 /* Real × Plan.: 2 linhas no cabeçalho */
@@ -129,18 +129,18 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  background: #fff;
+  background: light-dark(#fff, #121412);
   box-shadow: 2px 0 4px rgba(0,0,0,0.06);
 }
 .fluxo-sticky-table thead th.sticky-col {
   z-index: 3;
-  background: #f8f9fa;
+  background: light-dark(#f8f9fa, #1a1d1a);
 }
 .fluxo-sticky-table .sticky-col-2 {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: #fff;
+  background: light-dark(#fff, #121412);
   box-shadow: 2px 0 4px rgba(0,0,0,0.06);
 }
 @media (min-width: 576px) {
@@ -151,51 +151,51 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    background: #fff;
+    background: light-dark(#fff, #121412);
     box-shadow: none;
   }
   .fluxo-sticky-table.has-grupo thead th.sticky-col-grupo {
     z-index: 3;
-    background: #f8f9fa;
+    background: light-dark(#f8f9fa, #1a1d1a);
   }
   .fluxo-sticky-table.has-grupo thead th.sticky-col-2 {
     z-index: 3;
-    background: #f8f9fa;
+    background: light-dark(#f8f9fa, #1a1d1a);
   }
 }
 .fluxo-sticky-table tr.table-danger > .sticky-col,
 .fluxo-sticky-table tr.table-danger > .sticky-col-2,
 .fluxo-sticky-table tr.bloco-emprestimo > .sticky-col-grupo,
-.fluxo-sticky-table tr.bloco-emprestimo > .sticky-col-2 { background: #f8d7da; }
+.fluxo-sticky-table tr.bloco-emprestimo > .sticky-col-2 { background: light-dark(#f8d7da, #341518); }
 .fluxo-sticky-table tr.table-primary > .sticky-col,
 .fluxo-sticky-table tr.table-primary > .sticky-col-2,
 .fluxo-sticky-table tr.nivel-resultado > .sticky-col-grupo,
 .fluxo-sticky-table tr.nivel-resultado > .sticky-col-2,
 .fluxo-sticky-table tr.nivel-total > .sticky-col-grupo,
-.fluxo-sticky-table tr.nivel-total > .sticky-col-2 { background: #e8f5e9; }
+.fluxo-sticky-table tr.nivel-total > .sticky-col-2 { background: light-dark(#e8f5e9, #1a1d1a); }
 .fluxo-sticky-table tr.table-info > .sticky-col,
 .fluxo-sticky-table tr.table-info > .sticky-col-2,
 .fluxo-sticky-table tr.bloco-receita.nivel-subtotal > .sticky-col-grupo,
-.fluxo-sticky-table tr.bloco-receita.nivel-subtotal > .sticky-col-2 { background: #f0f7ff; }
+.fluxo-sticky-table tr.bloco-receita.nivel-subtotal > .sticky-col-2 { background: light-dark(#f0f7ff, #1a1d1a); }
 .fluxo-sticky-table tr.table-success > .sticky-col,
-.fluxo-sticky-table tr.table-success > .sticky-col-2 { background: #d1e7dd; }
+.fluxo-sticky-table tr.table-success > .sticky-col-2 { background: light-dark(#d1e7dd, #153225); }
 .fluxo-sticky-table tr.table-secondary > .sticky-col,
-.fluxo-sticky-table tr.table-secondary > .sticky-col-2 { background: #e9ecef; }
+.fluxo-sticky-table tr.table-secondary > .sticky-col-2 { background: light-dark(#e9ecef, #1a1d1a); }
 .fluxo-sticky-table tr.table-warning > .sticky-col,
-.fluxo-sticky-table tr.table-warning > .sticky-col-2 { background: #fff3cd; }
+.fluxo-sticky-table tr.table-warning > .sticky-col-2 { background: light-dark(#fff3cd, #362e16); }
 .fluxo-sticky-table tr.bloco-despesa.nivel-subtotal > .sticky-col-grupo,
-.fluxo-sticky-table tr.bloco-despesa.nivel-subtotal > .sticky-col-2 { background: #fff5f5; }
+.fluxo-sticky-table tr.bloco-despesa.nivel-subtotal > .sticky-col-2 { background: light-dark(#fff5f5, #1a1d1a); }
 .fluxo-sticky-table tr.bloco-investimento.nivel-subtotal > .sticky-col-grupo,
-.fluxo-sticky-table tr.bloco-investimento.nivel-subtotal > .sticky-col-2 { background: #f0f7ff; }
+.fluxo-sticky-table tr.bloco-investimento.nivel-subtotal > .sticky-col-2 { background: light-dark(#f0f7ff, #1a1d1a); }
 .fluxo-sticky-table tr.bloco-emprestimo.nivel-grupo > .sticky-col-grupo,
-.fluxo-sticky-table tr.bloco-emprestimo.nivel-grupo > .sticky-col-2 { background: #fff0f1; }
+.fluxo-sticky-table tr.bloco-emprestimo.nivel-grupo > .sticky-col-2 { background: light-dark(#fff0f1, #1a1d1a); }
 
 /* Planilha: tipografia e colunas */
 .fluxo-planilha { font-size: 0.82rem; }
 .fluxo-planilha .col-grupo { min-width: 5.5rem; max-width: 6.5rem; vertical-align: top; }
 .fluxo-planilha .col-categoria { min-width: 11rem; max-width: 20rem; white-space: normal; }
 .fluxo-planilha .col-mes { min-width: 6.5rem; }
-.fluxo-planilha .col-total { min-width: 7rem; background: #f8f9fa; }
+.fluxo-planilha .col-total { min-width: 7rem; background: light-dark(#f8f9fa, #1a1d1a); }
 .fluxo-planilha thead .col-total { font-weight: 600; }
 @media (max-width: 767.98px) {
   .fluxo-planilha { font-size: 0.72rem; }

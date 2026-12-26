@@ -172,23 +172,23 @@
 </div>
 
 <style>
-.text-receita { color: #0d6efd !important; }
-.text-despesa { color: #dc3545 !important; }
-.text-investimento { color: #0d6efd !important; }
-.text-resultado { color: #198754 !important; }
-.fluxo-planilha tr.bloco-receita.nivel-subtotal td { background-color: #f0f7ff; border-top: 2px solid #0d6efd; }
-.fluxo-planilha tr.bloco-despesa.nivel-subtotal td { background-color: #fff5f5; border-top: 2px solid #dc3545; }
-.fluxo-planilha tr.bloco-investimento.nivel-subtotal td { background-color: #f0f7ff; border-top: 2px solid #0d6efd; }
-.fluxo-planilha tr.bloco-emprestimo.nivel-subtotal td { background-color: #f8d7da; border-top: 2px solid #842029; }
-.fluxo-planilha tr.bloco-emprestimo.nivel-grupo td { background-color: #fff0f1; }
-.fluxo-planilha tr.bloco-despesa.nivel-grupo td { background-color: #fff8f8; }
-.fluxo-planilha tr.bloco-receita.nivel-grupo td { background-color: #f8fbff; }
-.fluxo-planilha tr.bloco-estorno.nivel-subtotal td { background-color: #fff8e6; border-top: 2px solid #e67700; }
-.fluxo-planilha tr.bloco-estorno.nivel-grupo td { background-color: #fffbf0; }
-.fluxo-planilha tr.bloco-investimento.nivel-grupo td { background-color: #f8fbff; }
+.text-receita { color: light-dark(#0d6efd, #8bb3ee) !important; }
+.text-despesa { color: light-dark(#dc3545, #ee8b95) !important; }
+.text-investimento { color: light-dark(#0d6efd, #8bb3ee) !important; }
+.text-resultado { color: light-dark(#198754, #8beec0) !important; }
+.fluxo-planilha tr.bloco-receita.nivel-subtotal td { background-color: light-dark(#f0f7ff, #1a1d1a); border-top: 2px solid #0d6efd; }
+.fluxo-planilha tr.bloco-despesa.nivel-subtotal td { background-color: light-dark(#fff5f5, #1a1d1a); border-top: 2px solid #dc3545; }
+.fluxo-planilha tr.bloco-investimento.nivel-subtotal td { background-color: light-dark(#f0f7ff, #1a1d1a); border-top: 2px solid #0d6efd; }
+.fluxo-planilha tr.bloco-emprestimo.nivel-subtotal td { background-color: light-dark(#f8d7da, #341518); border-top: 2px solid #842029; }
+.fluxo-planilha tr.bloco-emprestimo.nivel-grupo td { background-color: light-dark(#fff0f1, #1a1d1a); }
+.fluxo-planilha tr.bloco-despesa.nivel-grupo td { background-color: light-dark(#fff8f8, #1a1d1a); }
+.fluxo-planilha tr.bloco-receita.nivel-grupo td { background-color: light-dark(#f8fbff, #1a1d1a); }
+.fluxo-planilha tr.bloco-estorno.nivel-subtotal td { background-color: light-dark(#fff8e6, #332a15); border-top: 2px solid #e67700; }
+.fluxo-planilha tr.bloco-estorno.nivel-grupo td { background-color: light-dark(#fffbf0, #1a1d1a); }
+.fluxo-planilha tr.bloco-investimento.nivel-grupo td { background-color: light-dark(#f8fbff, #1a1d1a); }
 .fluxo-planilha tr.nivel-resultado td,
-.fluxo-planilha tr.nivel-total td { background-color: #e8f5e9; border-top: 2px solid #198754; }
-.fluxo-planilha tr.nivel-item td.col-categoria .text-item { color: #212529; font-style: italic; }
+.fluxo-planilha tr.nivel-total td { background-color: light-dark(#e8f5e9, #1a1d1a); border-top: 2px solid #198754; }
+.fluxo-planilha tr.nivel-item td.col-categoria .text-item { color: light-dark(#212529, #e6eaf0); font-style: italic; }
 .fluxo-cel-link { border-bottom: 1px dashed transparent; }
 .fluxo-cel-link:hover { border-bottom-color: currentColor; text-decoration: underline !important; cursor: pointer; }
 .fluxo-grupo-titulo-clicavel { cursor: pointer; }
@@ -204,19 +204,19 @@
   border: none;
   border-radius: 0;
   background: transparent;
-  color: #9aa0a6;
+  color: light-dark(#9aa0a6, #a9b4c2);
   vertical-align: middle;
   cursor: pointer;
   line-height: 1;
   flex-shrink: 0;
 }
-.fluxo-grupo-toggle:hover { color: #5f6368; }
+.fluxo-grupo-toggle:hover { color: light-dark(#5f6368, #a9b4c2); }
 .fluxo-grupo-toggle:focus,
 .fluxo-grupo-toggle:active {
   outline: none;
   box-shadow: none;
   background: transparent;
-  color: #5f6368;
+  color: light-dark(#5f6368, #a9b4c2);
 }
 .fluxo-grupo-toggle .fluxo-grupo-ico {
   font-size: 0.95rem;

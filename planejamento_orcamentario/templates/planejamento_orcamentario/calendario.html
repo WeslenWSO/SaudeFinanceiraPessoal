@@ -187,33 +187,33 @@
     grid-template-columns: repeat(7, 1fr);
 }
 .orc-calendario-head {
-    background: #f8f9fa;
-    border-bottom: 1px solid #dee2e6;
+    background: light-dark(#f8f9fa, #1a1d1a);
+    border-bottom: 1px solid light-dark(#dee2e6, #2c312c);
     font-size: 0.75rem;
     font-weight: 600;
     text-align: center;
     padding: 0.5rem 0;
-    color: #495057;
+    color: light-dark(#495057, #a9b4c2);
 }
 .orc-calendario-dia {
     min-height: 110px;
-    border-right: 1px solid #eee;
-    border-bottom: 1px solid #eee;
+    border-right: 1px solid light-dark(#eee, #2c312c);
+    border-bottom: 1px solid light-dark(#eee, #2c312c);
     padding: 0.35rem;
-    background: #fff;
+    background: light-dark(#fff, #121412);
     display: flex;
     flex-direction: column;
 }
-.orc-calendario-dia.fora-mes { background: #fafafa; }
+.orc-calendario-dia.fora-mes { background: light-dark(#fafafa, #1a1d1a); }
 .orc-calendario-dia.hoje { box-shadow: inset 0 0 0 2px #0d6efd; }
 .orc-calendario-dia.sabado,
 .orc-calendario-dia.domingo,
-.orc-calendario-dia.feriado { background: #f3f4f6; }
-.orc-calendario-dia.com-despesa { background: #fff5f5; }
-.orc-calendario-dia.nao-util.com-despesa { background: #fef3c7; }
+.orc-calendario-dia.feriado { background: light-dark(#f3f4f6, #1a1d1a); }
+.orc-calendario-dia.com-despesa { background: light-dark(#fff5f5, #1a1d1a); }
+.orc-calendario-dia.nao-util.com-despesa { background: light-dark(#fef3c7, #373016); }
 .orc-calendario-dia.drop-over {
     box-shadow: inset 0 0 0 2px #198754;
-    background: #ecfdf5 !important;
+    background: light-dark(#ecfdf5, #1a1d1a) !important;
 }
 .orc-calendario-badge-feriado {
     font-size: 0.55rem;
@@ -227,7 +227,7 @@
 .orc-calendario-num {
     font-size: 0.8rem;
     font-weight: 600;
-    color: #6b7280;
+    color: light-dark(#6b7280, #a9b4c2);
     margin-bottom: 0.25rem;
 }
 .orc-calendario-total {
@@ -237,7 +237,7 @@
     width: 100%;
     border: none;
     border-radius: 6px;
-    background: #fee2e2;
+    background: light-dark(#fee2e2, #331515);
     border-left: 3px solid #dc3545;
     padding: 0.35rem 0.4rem;
     cursor: pointer;
@@ -247,26 +247,26 @@
 .orc-calendario-total:hover { filter: brightness(0.97); }
 .orc-calendario-total.orc-arrastavel {
     cursor: grab;
-    border-left-color: #f59e0b;
-    background: #fef3c7;
+    border-left-color: light-dark(#f59e0b, #725a31);
+    background: light-dark(#fef3c7, #373016);
 }
 .orc-calendario-total.orc-arrastavel:active { cursor: grabbing; }
 .orc-calendario-total.orc-dragging { opacity: 0.45; }
 .orc-calendario-grip {
     font-size: 0.55rem;
-    color: #92400e;
+    color: light-dark(#92400e, #eeb18b);
     margin-bottom: 0.1rem;
 }
 .orc-calendario-valor {
     font-size: 0.72rem;
     font-weight: 700;
-    color: #b91c1c;
+    color: light-dark(#b91c1c, #ee8b8b);
     line-height: 1.2;
     word-break: break-word;
 }
 .orc-calendario-qtd {
     font-size: 0.62rem;
-    color: #6b7280;
+    color: light-dark(#6b7280, #a9b4c2);
     margin-top: 0.15rem;
 }
 .orc-calendario-vazio {

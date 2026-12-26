@@ -146,29 +146,29 @@
     grid-template-columns: repeat(7, 1fr);
 }
 .agenda-calendario-head {
-    background: #f8f9fa;
-    border-bottom: 1px solid #dee2e6;
+    background: light-dark(#f8f9fa, #1a1d1a);
+    border-bottom: 1px solid light-dark(#dee2e6, #2c312c);
     font-size: 0.75rem;
     font-weight: 600;
     text-align: center;
     padding: 0.5rem 0;
-    color: #495057;
+    color: light-dark(#495057, #a9b4c2);
 }
 .agenda-calendario-dia {
     min-height: 120px;
-    border-right: 1px solid #eee;
-    border-bottom: 1px solid #eee;
+    border-right: 1px solid light-dark(#eee, #2c312c);
+    border-bottom: 1px solid light-dark(#eee, #2c312c);
     padding: 0.35rem;
     vertical-align: top;
-    background: #fff;
+    background: light-dark(#fff, #121412);
 }
-.agenda-calendario-dia.fora-mes { background: #fafafa; }
-.agenda-calendario-dia.hoje { background: #fffbeb; box-shadow: inset 0 0 0 2px #f59e0b; }
-.agenda-calendario-dia.domingo { background: #f3f4f6; }
+.agenda-calendario-dia.fora-mes { background: light-dark(#fafafa, #1a1d1a); }
+.agenda-calendario-dia.hoje { background: light-dark(#fffbeb, #322c14); box-shadow: inset 0 0 0 2px #f59e0b; }
+.agenda-calendario-dia.domingo { background: light-dark(#f3f4f6, #1a1d1a); }
 .agenda-calendario-num {
     font-size: 0.8rem;
     font-weight: 600;
-    color: #6b7280;
+    color: light-dark(#6b7280, #a9b4c2);
     margin-bottom: 0.25rem;
 }
 .agenda-calendario-tarefas { display: flex; flex-direction: column; gap: 0.2rem; }
@@ -180,9 +180,9 @@
     border-left: 3px solid rgba(0,0,0,0.15);
     overflow: hidden;
 }
-.agenda-tarefa.bg-warning { background: #fef3c7; border-left-color: #f59e0b; }
-.agenda-tarefa.bg-success { background: #d1fae5; border-left-color: #10b981; }
-.agenda-tarefa.bg-info { background: #dbeafe; border-left-color: #3b82f6; }
+.agenda-tarefa.bg-warning { background: light-dark(#fef3c7, #373016); border-left-color: light-dark(#f59e0b, #725a31); }
+.agenda-tarefa.bg-success { background: light-dark(#d1fae5, #163525); border-left-color: light-dark(#10b981, #31725d); }
+.agenda-tarefa.bg-info { background: light-dark(#dbeafe, #152234); border-left-color: #3b82f6; }
 .agenda-tarefa-barra {
     display: flex;
     justify-content: flex-end;
@@ -203,18 +203,18 @@
     padding: 0 0.2rem;
     border: none;
     border-radius: 3px;
-    background: rgba(255,255,255,0.65);
+    background: light-dark(rgba(255,255,255,0.65), #121412);
     cursor: pointer;
     font-size: 0.62rem;
     line-height: 1;
 }
-.agenda-tarefa-tramite { color: #374151; }
+.agenda-tarefa-tramite { color: light-dark(#374151, #e6eaf0); }
 .agenda-tarefa-tramite:hover { background: #6b7280; color: #fff; }
 .agenda-tarefa-tramite .tramites-count {
     font-size: 0.55rem;
     font-weight: 700;
 }
-.agenda-tarefa-fechar { color: #047857; }
+.agenda-tarefa-fechar { color: light-dark(#047857, #8beed2); }
 .agenda-tarefa-fechar:hover {
     background: #10b981;
     color: #fff;
@@ -223,9 +223,9 @@
     display: block;
     padding: 0 0.35rem 0.2rem;
     text-decoration: none;
-    color: #1f2937;
+    color: light-dark(#1f2937, #e6eaf0);
 }
-.agenda-tarefa-link:hover { filter: brightness(0.97); color: #111; }
+.agenda-tarefa-link:hover { filter: brightness(0.97); color: light-dark(#111, #e6eaf0); }
 .agenda-tarefa-hora { font-weight: 700; display: block; }
 .agenda-tarefa-titulo { display: block; }
 .agenda-tarefa-emp { display: block; opacity: 0.85; font-size: 0.62rem; }

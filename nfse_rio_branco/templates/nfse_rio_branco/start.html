@@ -1,7 +1,7 @@
 <h1>Download de NFS-e</h1>
 
 {% if error %}
-  <div style="color:red">{{ error }}</div>
+  <div style="color:light-dark(red, #ee8b8b)">{{ error }}</div>
 {% endif %}
 
 <form method="post" action="{% url 'nfse_rio_branco:iniciar' %}">
@@ -38,5 +38,5 @@
   <h3>STDOUT</h3>
   <pre style="white-space:pre-wrap">{{ stdout }}</pre>
   <h3>STDERR</h3>
-  <pre style="white-space:pre-wrap; color:#b00">{{ stderr }}</pre>
+  <pre style="white-space:pre-wrap; color:light-dark(#b00, #ee8b8b)">{{ stderr }}</pre>
 {% endif %}

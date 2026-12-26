@@ -429,7 +429,7 @@ main.container {
 }
 
 .indicador-pendente .indicador-numero {
-  color: #b38600;
+  color: light-dark(#b38600, #eed58b);
 }
 
 .indicador-vencido {
@@ -861,15 +861,15 @@ main.container {
 
 /* Lista de empresas — tabela zebrada */
 .table-wrap table.table-empresa-list tbody tr:nth-child(odd) td {
-  background-color: #f8f9fa;
+  background-color: light-dark(#f8f9fa, #1a1d1a);
 }
 
 .table-wrap table.table-empresa-list tbody tr:nth-child(even) td {
-  background-color: #fff;
+  background-color: light-dark(#fff, #121412);
 }
 
 .table-wrap table.table-empresa-list tbody tr:hover td {
-  background-color: #eef2f7;
+  background-color: light-dark(#eef2f7, #1a1d1a);
 }
 
 .pagination-wrap {
@@ -924,13 +924,13 @@ main.container {
 .alert-modern.success {
   background: var(--app-success-soft);
   border: 1px solid rgba(25, 135, 84, 0.25);
-  color: #0f5132;
+  color: light-dark(#0f5132, #8beec0);
 }
 
 .alert-modern.warning {
   background: rgba(255, 193, 7, 0.12);
   border: 1px solid rgba(255, 193, 7, 0.35);
-  color: #664d03;
+  color: light-dark(#664d03, #eed58b);
 }
 
 .alert-modern .alert-icon {
@@ -939,7 +939,7 @@ main.container {
 }
 
 .alert-modern.success .alert-icon { color: var(--app-success); }
-.alert-modern.warning .alert-icon { color: #856404; }
+.alert-modern.warning .alert-icon { color: light-dark(#856404, #eed58b); }
 
 /* ========== Badges ========== */
 .badge-modern {
@@ -964,7 +964,7 @@ main.container {
 
 .badge-modern.info {
   background: rgba(13, 110, 253, 0.12);
-  color: #0d6efd;
+  color: light-dark(#0d6efd, #8bb3ee);
 }
 
 /* ========== Tabelas ========== */
@@ -1333,12 +1333,12 @@ footer a:hover {
 .btn-danger {
   background: transparent;
   border: 1px solid #c62828;
-  color: #c62828;
+  color: light-dark(#c62828, #ee8b8b);
 }
 
 .btn-danger:hover:not(:disabled) {
   background: rgba(198, 40, 40, 0.1);
-  color: #b71c1c;
+  color: light-dark(#b71c1c, #ee8b8b);
 }
 
 /* Links como .btn (para <a class="btn btn-primary">) */
@@ -1377,13 +1377,13 @@ a.btn {
 
 .badge-success {
   border-color: #2e7d32;
-  color: #2e7d32;
+  color: light-dark(#2e7d32, #8bee90);
   background: rgba(46, 125, 50, 0.1);
 }
 
 .badge-warning {
   border-color: var(--app-warning);
-  color: #664d03;
+  color: light-dark(#664d03, #eed58b);
   background: rgba(255, 193, 7, 0.15);
 }
 

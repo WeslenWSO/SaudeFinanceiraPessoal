@@ -9,8 +9,8 @@
 <h1>Relatórios Conciliados</h1>
 
 <!-- Informações do Lançamento -->
-<div class="lancamento-info" style="background: #e3f2fd; border: 1px solid #bbdefb; border-radius: 8px; padding: 15px; margin-bottom: 20px;">
-  <h5 style="margin-bottom: 15px; color: #1976d2;">
+<div class="lancamento-info" style="background: light-dark(#e3f2fd, #152633); border: 1px solid light-dark(#bbdefb, #315572); border-radius: 8px; padding: 15px; margin-bottom: 20px;">
+  <h5 style="margin-bottom: 15px; color: light-dark(#1976d2, #8bbdee);">
     <i class="fas fa-receipt me-2"></i>Lançamento: {{ lancamento.fitid }}
   </h5>
   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
@@ -19,7 +19,7 @@
     </div>
     <div>
       <strong>Valor:</strong>
-      <span style="{% if lancamento.valor >= 0 %}color: #28a745;{% else %}color: #dc3545;{% endif %}">
+      <span style="{% if lancamento.valor >= 0 %}color: light-dark(#28a745, #8beea2);{% else %}color: light-dark(#dc3545, #ee8b95);{% endif %}">
         {% if lancamento.valor >= 0 %}+{% endif %}R$ {{ lancamento.valor|floatformat:2 }}
       </span>
     </div>
@@ -29,9 +29,9 @@
     <div>
       <strong>Status:</strong>
       {% if lancamento.conciliado %}
-        <span style="background: #d4edda; color: #155724; padding: 2px 6px; border-radius: 8px; font-size: 12px;">Conciliado</span>
+        <span style="background: light-dark(#d4edda, #15331c); color: light-dark(#155724, #8beea2); padding: 2px 6px; border-radius: 8px; font-size: 12px;">Conciliado</span>
       {% else %}
-        <span style="background: #fff3cd; color: #856404; padding: 2px 6px; border-radius: 8px; font-size: 12px;">Pendente</span>
+        <span style="background: light-dark(#fff3cd, #362e16); color: light-dark(#856404, #eed58b); padding: 2px 6px; border-radius: 8px; font-size: 12px;">Pendente</span>
       {% endif %}
     </div>
   </div>
@@ -40,51 +40,51 @@
 <!-- Estatísticas -->
 {% if relatorios %}
 <div class="stats-container" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px; margin-bottom: 20px;">
-  <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; text-align: center;">
-    <div style="font-size: 24px; font-weight: bold; color: #007bff;">{{ total_relatorios }}</div>
-    <div style="font-size: 14px; color: #666;">Relatórios Encontrados</div>
+  <div style="background: light-dark(#f8f9fa, #1a1d1a); padding: 15px; border-radius: 8px; text-align: center;">
+    <div style="font-size: 24px; font-weight: bold; color: light-dark(#007bff, #8bbbee);">{{ total_relatorios }}</div>
+    <div style="font-size: 14px; color: light-dark(#666, #a9b4c2);">Relatórios Encontrados</div>
   </div>
-  <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; text-align: center;">
-    <div style="font-size: 24px; font-weight: bold; color: #28a745;">
+  <div style="background: light-dark(#f8f9fa, #1a1d1a); padding: 15px; border-radius: 8px; text-align: center;">
+    <div style="font-size: 24px; font-weight: bold; color: light-dark(#28a745, #8beea2);">
       R$ {{ total_bruto|floatformat:2 }}
     </div>
-    <div style="font-size: 14px; color: #666;">Total Bruto</div>
+    <div style="font-size: 14px; color: light-dark(#666, #a9b4c2);">Total Bruto</div>
   </div>
 
-  <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; text-align: center;">
-    <div style="font-size: 24px; font-weight: bold; color: #28a745;">
+  <div style="background: light-dark(#f8f9fa, #1a1d1a); padding: 15px; border-radius: 8px; text-align: center;">
+    <div style="font-size: 24px; font-weight: bold; color: light-dark(#28a745, #8beea2);">
       R$ {{ total_tarifa|floatformat:2 }}
     </div>
-    <div style="font-size: 14px; color: #666;">Total Tarifa</div>
+    <div style="font-size: 14px; color: light-dark(#666, #a9b4c2);">Total Tarifa</div>
   </div>
 </div>
 {% endif %}
 
 <!-- Lista de Relatórios -->
-<div class="relatorios-container" style="background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); overflow: hidden;">
+<div class="relatorios-container" style="background: light-dark(white, #121412); border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); overflow: hidden;">
 
   {% if relatorios %}
   <div class="table-responsive">
     <table style="width: 100%; border-collapse: collapse;">
-      <thead style="background: #f8f9fa;">
+      <thead style="background: light-dark(#f8f9fa, #1a1d1a);">
         <tr>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">ID</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Data Pagamento</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Forma</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Bandeira</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Máquina</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Nota</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Razao</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Valor Bruto</th>
-          <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Valor Tarifa</th>
-          <th style="padding: 12px; text-align: right; border-bottom: 2px solid #dee2e6;">Valor Líquido</th>
-          <th style="padding: 12px; text-align: center; border-bottom: 2px solid #dee2e6;">Status</th>
-          <th style="padding: 12px; text-align: center; border-bottom: 2px solid #dee2e6;">Ações</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">ID</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Data Pagamento</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Forma</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Bandeira</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Máquina</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Nota</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Razao</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Valor Bruto</th>
+          <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Valor Tarifa</th>
+          <th style="padding: 12px; text-align: right; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Valor Líquido</th>
+          <th style="padding: 12px; text-align: center; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Status</th>
+          <th style="padding: 12px; text-align: center; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Ações</th>
         </tr>
       </thead>
       <tbody>
         {% for relatorio in relatorios %}
-        <tr style="border-bottom: 1px solid #f1f3f4; {% if forloop.counter0|divisibleby:2 %}background: #fafbfc;{% endif %}">
+        <tr style="border-bottom: 1px solid light-dark(#f1f3f4, #2c312c); {% if forloop.counter0|divisibleby:2 %}background: light-dark(#fafbfc, #1a1d1a);{% endif %}">
           <td style="padding: 12px; font-weight: 500;">{{ relatorio.id }}</td>
           <td style="padding: 12px;">{{ relatorio.data_pagamento|date:"d/m/Y" }}</td>
           <td style="padding: 12px;">{{ relatorio.forma_pagamento|default:"-" }}</td>
@@ -113,23 +113,23 @@
 <td style="padding: 12px;">{{ relatorio.razao|default:"-" }}</td>
 
 
-  <td style="padding: 12px; text-align: right; font-weight: 500; color: #28a745;">
+  <td style="padding: 12px; text-align: right; font-weight: 500; color: light-dark(#28a745, #8beea2);">
             R$ {{ relatorio.valor_bruto|floatformat:2 }}
           </td>
 
-            <td style="padding: 12px; text-align: right; font-weight: 500; color: #28a745;">
+            <td style="padding: 12px; text-align: right; font-weight: 500; color: light-dark(#28a745, #8beea2);">
             R$ {{ relatorio.taxa_maquinha|floatformat:2 }}
           </td>
 
 
-          <td style="padding: 12px; text-align: right; font-weight: 500; color: #28a745;">
+          <td style="padding: 12px; text-align: right; font-weight: 500; color: light-dark(#28a745, #8beea2);">
             R$ {{ relatorio.valor_liquido|floatformat:2 }}
           </td>
           <td style="padding: 12px; text-align: center;">
             {% if relatorio.conciliado %}
-              <span style="background: #d4edda; color: #155724; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">✓ Conciliado</span>
+              <span style="background: light-dark(#d4edda, #15331c); color: light-dark(#155724, #8beea2); padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">✓ Conciliado</span>
             {% else %}
-              <span style="background: #fff3cd; color: #856404; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">⏳ Pendente</span>
+              <span style="background: light-dark(#fff3cd, #362e16); color: light-dark(#856404, #eed58b); padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">⏳ Pendente</span>
             {% endif %}
           </td>
           <td style="padding: 12px; text-align: center;">
@@ -148,7 +148,7 @@
 
   {% else %}
   <!-- Nenhum relatório encontrado -->
-  <div style="padding: 40px; text-align: center; color: #666;">
+  <div style="padding: 40px; text-align: center; color: light-dark(#666, #a9b4c2);">
     <i class="fas fa-file-invoice-dollar fa-3x mb-3" style="color: #dee2e6;"></i>
     <h5>Nenhum relatório conciliado encontrado</h5>
     <p>Este lançamento ainda não foi conciliado com nenhum relatório de recebíveis.</p>

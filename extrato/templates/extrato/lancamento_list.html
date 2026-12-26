@@ -149,45 +149,45 @@
       <table class="table table-striped" style="width: 100%; border-collapse: collapse;">
         <thead>
           <tr>
-            <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6; width: 40px;">
+            <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c); width: 40px;">
               <input type="checkbox" id="select-all" style="margin: 0;">
             </th>
-            {% comment %} <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">FITID</th> {% endcomment %}
-            <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Data</th>
+            {% comment %} <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">FITID</th> {% endcomment %}
+            <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Data</th>
 
-            <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Documento</th>
-            <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Histórico</th>
-            <th style="padding: 12px; text-align: left; border-bottom: 2px solid #dee2e6;">Origem</th>
-            <th style="padding: 12px; text-align: right; border-bottom: 2px solid #dee2e6;">Valor</th>
-            <th style="padding: 12px; text-align: right; border-bottom: 2px solid #dee2e6;">Saldo</th>
-            <th style="padding: 12px; text-align: center; border-bottom: 2px solid #dee2e6;">Status</th>
+            <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Documento</th>
+            <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Histórico</th>
+            <th style="padding: 12px; text-align: left; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Origem</th>
+            <th style="padding: 12px; text-align: right; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Valor</th>
+            <th style="padding: 12px; text-align: right; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Saldo</th>
+            <th style="padding: 12px; text-align: center; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Status</th>
             
-            <th style="padding: 12px; text-align: center; border-bottom: 2px solid #dee2e6;">Ações</th>
+            <th style="padding: 12px; text-align: center; border-bottom: 2px solid light-dark(#dee2e6, #2c312c);">Ações</th>
           </tr>
         </thead>
         <tbody>
           {% for l in object_list %}
-          <tr style="border-bottom: 1px solid #f1f3f4; {% if forloop.counter0|divisibleby:2 %}background: #fafbfc;{% endif %}">
+          <tr style="border-bottom: 1px solid light-dark(#f1f3f4, #2c312c); {% if forloop.counter0|divisibleby:2 %}background: light-dark(#fafbfc, #1a1d1a);{% endif %}">
             <td style="padding: 12px;">
               <input type="checkbox" name="lancamentos" value="{{ l.id }}" class="lancamento-checkbox" style="margin: 0;">
             </td>
-            {% comment %} <td style="padding: 12px; font-family: monospace; font-size: 12px; color: #666;">{{ l.fitid|default:"-" }}</td> {% endcomment %}
+            {% comment %} <td style="padding: 12px; font-family: monospace; font-size: 12px; color: light-dark(#666, #a9b4c2);">{{ l.fitid|default:"-" }}</td> {% endcomment %}
             <td style="padding: 12px; font-weight: 500;">{{ l.data|date:"d/m/Y" }}</td>
           
             <td style="padding: 12px;">{{ l.documento|default:"-" }}</td>
             <td style="padding: 12px; max-width: 500px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ l.historico }}">{{ l.historico|historico_com_links_cnpj }}</td>
             <td style="padding: 12px;">{{ l.conta.conta }}</td>
-            <td style="padding: 12px; text-align: right; font-weight: 500; {% if l.valor >= 0 %}color: #28a745;{% else %}color: #dc3545;{% endif %}">
+            <td style="padding: 12px; text-align: right; font-weight: 500; {% if l.valor >= 0 %}color: light-dark(#28a745, #8beea2);{% else %}color: light-dark(#dc3545, #ee8b95);{% endif %}">
               {% if l.valor >= 0 %}+{% endif %}R$ {{ l.valor|floatformat:2 }}
             </td>
-            <td style="padding: 12px; text-align: right; font-weight: 500; color: #007bff;">
+            <td style="padding: 12px; text-align: right; font-weight: 500; color: light-dark(#007bff, #8bbbee);">
               R$ {{ l.saldo_calculado|floatformat:2 }}
             </td>
             <td style="padding: 12px; text-align: center;">
               {% if l.conciliado %}
-                <span style="background: #d4edda; color: #155724; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">✓ Conciliado</span>
+                <span style="background: light-dark(#d4edda, #15331c); color: light-dark(#155724, #8beea2); padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">✓ Conciliado</span>
               {% else %}
-                <span style="background: #fff3cd; color: #856404; padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">⏳ Pendente</span>
+                <span style="background: light-dark(#fff3cd, #362e16); color: light-dark(#856404, #eed58b); padding: 4px 8px; border-radius: 12px; font-size: 12px; font-weight: 500;">⏳ Pendente</span>
               {% endif %}
             </td>
             
@@ -249,7 +249,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="11" style="padding: 40px; text-align: center; color: #666; font-style: italic;">
+            <td colspan="11" style="padding: 40px; text-align: center; color: light-dark(#666, #a9b4c2); font-style: italic;">
               Nenhum lançamento encontrado para o período selecionado.
             </td>
           </tr>
@@ -271,10 +271,10 @@
 
   <!-- Paginação -->
   {% if is_paginated %}
-  <div class="pagination-container" style="padding: 15px; background: #f8f9fa; border-top: 1px solid #dee2e6; display: flex; justify-content: space-between; align-items: center;">
+  <div class="pagination-container" style="padding: 15px; background: light-dark(#f8f9fa, #1a1d1a); border-top: 1px solid light-dark(#dee2e6, #2c312c); display: flex; justify-content: space-between; align-items: center;">
     <div style="display: flex; align-items: center; gap: 10px;">
       <label for="paginate-select" style="font-weight: bold; margin: 0;">Itens por página:</label>
-      <select id="paginate-select" onchange="changePaginateBy(this.value)" style="padding: 5px; border: 1px solid #ccc; border-radius: 4px;">
+      <select id="paginate-select" onchange="changePaginateBy(this.value)" style="padding: 5px; border: 1px solid light-dark(#ccc, #2c312c); border-radius: 4px;">
         <option value="25" {% if paginate_by == 25 %}selected{% endif %}>25</option>
         <option value="50" {% if paginate_by == 50 %}selected{% endif %}>50</option>
         <option value="100" {% if paginate_by == 100 %}selected{% endif %}>100</option>
@@ -287,7 +287,7 @@
         <a href="?{% for key,value in request.GET.items %}{% if key != 'page' %}{{ key }}={{ value }}&{% endif %}{% endfor %}page={{ page_obj.previous_page_number }}" style="padding: 8px 12px; background: #007bff; color: white; text-decoration: none; border-radius: 4px;">&laquo; Anterior</a>
       {% endif %}
 
-      <span style="padding: 8px 12px; background: #e9ecef; border-radius: 4px;">
+      <span style="padding: 8px 12px; background: light-dark(#e9ecef, #1a1d1a); border-radius: 4px;">
         Página {{ page_obj.number }} de {{ paginator.num_pages }}
       </span>
 
@@ -337,7 +337,7 @@
                                 <label for="categoriaDespesa" class="form-label">Categoria *</label>
                                 <input type="text" class="form-control" id="categoriaDespesa" name="categoria_nome" placeholder="Digite o nome da categoria..." required autocomplete="off">
                                 <input type="hidden" id="categoriaId" name="categoria_id">
-                                <div id="resultadosCategoriaModal" class="mt-1" style="display: none; max-height: 200px; overflow-y: auto; border: 1px solid #ccc; border-radius: 4px; background: white; z-index: 1000;"></div>
+                                <div id="resultadosCategoriaModal" class="mt-1" style="display: none; max-height: 200px; overflow-y: auto; border: 1px solid light-dark(#ccc, #2c312c); border-radius: 4px; background: light-dark(white, #121412); z-index: 1000;"></div>
                             </div>
                         </div>
                         <div class="col-md-6">

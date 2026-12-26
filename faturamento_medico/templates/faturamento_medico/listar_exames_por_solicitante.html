@@ -7,12 +7,12 @@
 {% block conteudo %}
 <style>
 .fm-card-solicitante {
-    border: 1px solid #dee2e6;
+    border: 1px solid light-dark(#dee2e6, #2c312c);
     border-radius: 0.5rem;
     height: 100%;
 }
 .fm-card-solicitante .card-header {
-    background: #f8f9fa;
+    background: light-dark(#f8f9fa, #1a1d1a);
     font-weight: 600;
     font-size: 0.95rem;
 }
@@ -23,16 +23,16 @@
     margin: 0.15rem 0.25rem 0.15rem 0;
     padding: 0.2rem 0.45rem;
     border-radius: 999px;
-    background: #e7f1ff;
-    color: #0d6efd;
+    background: light-dark(#e7f1ff, #152132);
+    color: light-dark(#0d6efd, #8bb3ee);
     font-size: 0.75rem;
     white-space: nowrap;
 }
 .fm-card-solicitante .fm-mod-badge strong {
-    color: #212529;
+    color: light-dark(#212529, #e6eaf0);
 }
 .fm-mes-bloco {
-    border-top: 1px dashed #dee2e6;
+    border-top: 1px dashed light-dark(#dee2e6, #2c312c);
     padding-top: 0.5rem;
 }
 .fm-mes-bloco:first-of-type {
@@ -40,17 +40,17 @@
     padding-top: 0;
 }
 .fm-solicitante-picker {
-    border: 1px solid #ced4da;
+    border: 1px solid light-dark(#ced4da, #2c312c);
     border-radius: 0.375rem;
     padding: 0.5rem;
-    background: #fff;
+    background: light-dark(#fff, #121412);
 }
 .fm-solicitante-lista {
     max-height: 11rem;
     overflow-y: auto;
-    border: 1px solid #e9ecef;
+    border: 1px solid light-dark(#e9ecef, #2c312c);
     border-radius: 0.35rem;
-    background: #fafafa;
+    background: light-dark(#fafafa, #1a1d1a);
 }
 .fm-solicitante-item {
     display: flex;
@@ -60,10 +60,10 @@
     padding: 0.35rem 0.5rem;
     font-size: 0.85rem;
     cursor: pointer;
-    border-bottom: 1px solid #f1f3f5;
+    border-bottom: 1px solid light-dark(#f1f3f5, #2c312c);
 }
 .fm-solicitante-item:last-child { border-bottom: 0; }
-.fm-solicitante-item:hover { background: #eef4ff; }
+.fm-solicitante-item:hover { background: light-dark(#eef4ff, #1a1d1a); }
 .fm-solicitante-item.hidden { display: none; }
 .fm-solicitante-item input { margin-top: 0.15rem; flex-shrink: 0; }
 .fm-solicitante-selecionados {
@@ -78,8 +78,8 @@
     gap: 0.25rem;
     padding: 0.15rem 0.45rem;
     border-radius: 999px;
-    background: #e7f1ff;
-    color: #0d6efd;
+    background: light-dark(#e7f1ff, #152132);
+    color: light-dark(#0d6efd, #8bb3ee);
     font-size: 0.75rem;
 }
 .fm-solicitante-chip button {
@@ -98,8 +98,8 @@
     font-size: 0.8rem;
     border-radius: 0.35rem;
 }
-.fm-mod-badge.meta-atingida { background: #d1e7dd; color: #146c43; }
-.fm-mod-badge.meta-pendente { background: #fff3cd; color: #997404; }
+.fm-mod-badge.meta-atingida { background: light-dark(#d1e7dd, #153225); color: light-dark(#146c43, #8beec0); }
+.fm-mod-badge.meta-pendente { background: light-dark(#fff3cd, #362e16); color: light-dark(#997404, #eed68b); }
 .fm-badge-grafias {
     cursor: pointer;
     vertical-align: middle;
@@ -110,18 +110,18 @@
 .fm-celula-nf .badge { font-size: 0.72rem; }
 .fm-nota-candidata {
     cursor: pointer;
-    border: 1px solid #e9ecef;
+    border: 1px solid light-dark(#e9ecef, #2c312c);
     border-radius: 0.35rem;
     padding: 0.45rem 0.55rem;
     margin-bottom: 0.35rem;
 }
-.fm-nota-candidata:hover { background: #eef4ff; border-color: #cfe2ff; }
+.fm-nota-candidata:hover { background: light-dark(#eef4ff, #1a1d1a); border-color: light-dark(#cfe2ff, #314b72); }
 .fm-grupo-apelido {
-    border: 1px solid #e9ecef;
+    border: 1px solid light-dark(#e9ecef, #2c312c);
     border-radius: 0.35rem;
     padding: 0.5rem 0.65rem;
     margin-bottom: 0.5rem;
-    background: #fafafa;
+    background: light-dark(#fafafa, #1a1d1a);
 }
 .fm-grupo-apelido legend {
     font-size: 0.85rem;
@@ -132,10 +132,10 @@
     max-height: min(55vh, 28rem);
     overflow-y: auto;
     overflow-x: hidden;
-    border: 1px solid #e9ecef;
+    border: 1px solid light-dark(#e9ecef, #2c312c);
     border-radius: 0.35rem;
     padding: 0.35rem;
-    background: #fafafa;
+    background: light-dark(#fafafa, #1a1d1a);
 }
 #modalCadastroApelido .modal-body {
     max-height: calc(100vh - 10rem);

@@ -7,7 +7,7 @@
 {% block conteudo %}
 <style>
 .dash-exames-card {
-    border: 1px solid #dee2e6;
+    border: 1px solid light-dark(#dee2e6, #2c312c);
     border-radius: 0.5rem;
     height: 100%;
     transition: box-shadow 0.15s ease;
@@ -16,14 +16,14 @@
     box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.08);
 }
 .dash-exames-card .card-header {
-    background: linear-gradient(135deg, #f8f9fa 0%, #eef2f7 100%);
+    background: linear-gradient(135deg, light-dark(#f8f9fa, #1a1d1a) 0%, light-dark(#eef2f7, #1a1d1a) 100%);
     font-weight: 700;
     font-size: 0.95rem;
-    border-bottom: 1px solid #dee2e6;
+    border-bottom: 1px solid light-dark(#dee2e6, #2c312c);
 }
 .dash-exames-resumo {
     border: 2px solid #0d6efd;
-    background: #f8fbff;
+    background: light-dark(#f8fbff, #1a1d1a);
 }
 .dash-exames-resumo .card-header {
     background: #0d6efd;
@@ -38,7 +38,7 @@
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.02em;
-    color: #6c757d;
+    color: light-dark(#6c757d, #a9b4c2);
     font-weight: 600;
     border-top: 0;
 }
@@ -50,8 +50,8 @@
 }
 .dash-exames-total-row td {
     font-weight: 700;
-    background: #f8f9fa;
-    border-top: 2px solid #dee2e6;
+    background: light-dark(#f8f9fa, #1a1d1a);
+    border-top: 2px solid light-dark(#dee2e6, #2c312c);
 }
 .badge-status-conf {
     font-size: 0.68rem;
@@ -61,12 +61,12 @@
     line-height: 1.2;
 }
 .badge-lote-ok {
-    background-color: #cfe2ff !important;
-    color: #084298 !important;
+    background-color: light-dark(#cfe2ff, #162336) !important;
+    color: light-dark(#084298, #8bb3ee) !important;
 }
 .badge-contraste {
-    background-color: #e2d9f3 !important;
-    color: #432874 !important;
+    background-color: light-dark(#e2d9f3, #1f1533) !important;
+    color: light-dark(#432874, #ae8bee) !important;
 }
 .dash-exames-link {
     text-decoration: none;
@@ -76,7 +76,7 @@
     text-decoration: underline;
 }
 .dash-exames-vazio {
-    color: #6c757d;
+    color: light-dark(#6c757d, #a9b4c2);
     font-size: 0.9rem;
     padding: 2rem 1rem;
     text-align: center;

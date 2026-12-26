@@ -8,16 +8,16 @@
 <style>
 .oc-table { font-size: 0.82rem; }
 .oc-table input.form-control-sm { min-width: 5.5rem; }
-.oc-celula-menor { background: #d1e7dd !important; }
+.oc-celula-menor { background: light-dark(#d1e7dd, #153225) !important; }
 .oc-pdf-texto { max-height: 8rem; overflow: auto; font-size: 0.75rem; white-space: pre-wrap; }
-.oc-planilha-card { border: 1px solid #adb5bd; }
+.oc-planilha-card { border: 1px solid light-dark(#adb5bd, #2c312c); }
 .oc-planilha-toolbar {
-    background: linear-gradient(180deg, #f3f3f3 0%, #e8e8e8 100%);
-    border-bottom: 1px solid #adb5bd;
+    background: linear-gradient(180deg, light-dark(#f3f3f3, #1a1d1a) 0%, light-dark(#e8e8e8, #1a1d1a) 100%);
+    border-bottom: 1px solid light-dark(#adb5bd, #2c312c);
     padding: 0.35rem 0.75rem;
     font-size: 0.8rem;
 }
-.oc-planilha-scroll { overflow: auto; max-height: 28rem; background: #fff; }
+.oc-planilha-scroll { overflow: auto; max-height: 28rem; background: light-dark(#fff, #121412); }
 .oc-planilha {
     width: 100%;
     min-width: 720px;
@@ -26,7 +26,7 @@
     table-layout: fixed;
 }
 .oc-planilha th, .oc-planilha td {
-    border: 1px solid #d0d7de;
+    border: 1px solid light-dark(#d0d7de, #2c312c);
     padding: 0;
     vertical-align: middle;
 }
@@ -42,14 +42,14 @@
 }
 .oc-planilha .oc-col-idx {
     width: 2.75rem;
-    background: #f2f2f2;
-    color: #495057;
+    background: light-dark(#f2f2f2, #1a1d1a);
+    color: light-dark(#495057, #a9b4c2);
     text-align: center;
     font-weight: 600;
     padding: 0.25rem;
 }
-.oc-planilha tbody tr:nth-child(even) td:not(.oc-col-idx) { background: #fafbfc; }
-.oc-planilha tbody tr:hover td:not(.oc-col-idx) { background: #eef6ff; }
+.oc-planilha tbody tr:nth-child(even) td:not(.oc-col-idx) { background: light-dark(#fafbfc, #1a1d1a); }
+.oc-planilha tbody tr:hover td:not(.oc-col-idx) { background: light-dark(#eef6ff, #1a1d1a); }
 .oc-planilha .oc-cell-input {
     display: block;
     width: 100%;
@@ -61,7 +61,7 @@
 }
 .oc-planilha .oc-cell-input:focus {
     outline: 2px solid #0d6efd;
-    background: #fff;
+    background: light-dark(#fff, #121412);
     z-index: 1;
     position: relative;
 }
@@ -73,7 +73,7 @@
 .oc-planilha td.oc-col-codigo { padding: 0.35rem 0.45rem; font-family: ui-monospace, monospace; font-size: 0.78rem; }
 .oc-resultados-produto { max-height: 11rem; overflow-y: auto; }
 .oc-resultados-produto .list-group-item { cursor: pointer; font-size: 0.82rem; padding: 0.35rem 0.5rem; }
-.oc-resultados-produto .list-group-item:hover { background: #e7f1ff; }
+.oc-resultados-produto .list-group-item:hover { background: light-dark(#e7f1ff, #152132); }
 </style>
 <div class="container-fluid py-3">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">

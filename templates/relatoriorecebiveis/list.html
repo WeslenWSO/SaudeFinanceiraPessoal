@@ -20,8 +20,8 @@
     z-index: 40;
     min-width: 9.5rem;
     padding: 0.35rem 0;
-    background: #fff;
-    border: 1px solid #dee2e6;
+    background: light-dark(#fff, #121412);
+    border: 1px solid light-dark(#dee2e6, #2c312c);
     border-radius: 0.4rem;
     box-shadow: 0 0.35rem 1rem rgba(0,0,0,.12);
 }
@@ -39,12 +39,12 @@
     text-align: left;
     cursor: pointer;
 }
-.rr-row-actions-item:hover { background: #f3f4f6; color: inherit; text-decoration: none; }
-.rr-row-actions-item-danger:hover { background: #fef2f2; }
+.rr-row-actions-item:hover { background: light-dark(#f3f4f6, #1a1d1a); color: inherit; text-decoration: none; }
+.rr-row-actions-item-danger:hover { background: light-dark(#fef2f2, #1a1d1a); }
 .rr-filtros .rr-filtro-box {
     max-height: 150px;
     overflow-y: auto;
-    background: #fff;
+    background: light-dark(#fff, #121412);
 }
 .rr-filtros .form-label {
     font-weight: 600;
@@ -380,13 +380,13 @@
 </div>
 <style>
 .link-data-venda {
-    color: #0d6efd;
+    color: light-dark(#0d6efd, #8bb3ee);
     text-decoration: underline;
     text-underline-offset: 2px;
     white-space: nowrap;
 }
 .link-data-venda:hover {
-    color: #0a58ca;
+    color: light-dark(#0a58ca, #8bb3ee);
 }
 </style>
 <script>

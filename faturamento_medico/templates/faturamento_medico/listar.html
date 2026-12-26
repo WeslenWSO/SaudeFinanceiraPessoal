@@ -40,18 +40,18 @@
     text-decoration: none;
 }
 .grid-ris tbody tr.row-com-nota-lote td {
-    background-color: #dee2e6 !important;
+    background-color: light-dark(#dee2e6, #262a26) !important;
 }
 .fm-celula-nf .badge { font-size: 0.72rem; }
 .fm-celula-nf { min-width: 9rem; max-width: 14rem; font-size: 0.78rem; }
 .fm-nota-candidata {
     cursor: pointer;
-    border: 1px solid #e9ecef;
+    border: 1px solid light-dark(#e9ecef, #2c312c);
     border-radius: 0.35rem;
     padding: 0.45rem 0.55rem;
     margin-bottom: 0.35rem;
 }
-.fm-nota-candidata:hover { background: #eef4ff; border-color: #cfe2ff; }
+.fm-nota-candidata:hover { background: light-dark(#eef4ff, #1a1d1a); border-color: light-dark(#cfe2ff, #314b72); }
 </style>
 <div class="container-fluid">
     <div class="row">
@@ -853,7 +853,7 @@
 <style>
 .resumo-ris {
     font-size: 0.85rem;
-    background: #fff;
+    background: light-dark(#fff, #121412);
 }
 .resumo-ris td,
 .resumo-ris th {
@@ -861,8 +861,8 @@
     vertical-align: middle;
 }
 .resumo-ris-header {
-    background-color: #b8d4e8 !important;
-    color: #000;
+    background-color: light-dark(#b8d4e8, #162936) !important;
+    color: light-dark(#000, #e6eaf0);
     font-weight: 700;
     letter-spacing: 0.04em;
 }
@@ -870,14 +870,14 @@
     text-transform: uppercase;
 }
 .resumo-ris-valor-label {
-    background-color: #b8d4e8 !important;
+    background-color: light-dark(#b8d4e8, #162936) !important;
 }
 .resumo-ris-valor-cell {
-    background-color: #c6efce !important;
+    background-color: light-dark(#c6efce, #16351c) !important;
     white-space: nowrap;
 }
 .grid-ris thead th.grid-ris-th {
-    background-color: #2b4b7c;
+    background-color: light-dark(#2b4b7c, #2f4615);
     color: #fff;
     font-weight: 700;
     font-size: 0.8rem;
@@ -887,14 +887,14 @@
     border-color: #1f3a61;
 }
 .grid-ris thead th.grid-ris-th-conf {
-    background-color: #fff;
-    color: #212529;
+    background-color: light-dark(#fff, #121412);
+    color: light-dark(#212529, #e6eaf0);
     font-weight: 700;
     font-size: 0.8rem;
     text-transform: uppercase;
     white-space: nowrap;
     vertical-align: middle;
-    border: 1px solid #dee2e6;
+    border: 1px solid light-dark(#dee2e6, #2c312c);
 }
 .grid-ris tbody td {
     vertical-align: middle;
@@ -912,7 +912,7 @@
 }
 .grid-ris .badge-success { background-color: #198754; }
 .grid-ris .badge-danger { background-color: #dc3545; }
-.grid-ris .badge-warning { background-color: #ffc107; color: #212529; }
+.grid-ris .badge-warning { background-color: light-dark(#ffc107, #41381b); color: light-dark(#212529, #e6eaf0); }
 .grid-ris .badge-secondary { background-color: #6c757d; }
 .grid-ris .badge-info { background-color: #0dcaf0; color: #212529; }
 .grid-ris .status-conferencia-select {
@@ -927,63 +927,63 @@
     max-width: 180px;
 }
 .grid-ris .status-conferencia-select.status-success {
-    background-color: #d1e7dd;
+    background-color: light-dark(#d1e7dd, #153225);
     border-color: #198754;
-    color: #0f5132;
+    color: light-dark(#0f5132, #8beec0);
 }
 .grid-ris .status-conferencia-select.status-lote-ok,
 .grid-ris .badge-lote-ok {
-    background-color: #cfe2ff;
+    background-color: light-dark(#cfe2ff, #162336);
     border-color: #0d6efd;
-    color: #084298;
+    color: light-dark(#084298, #8bb3ee);
 }
 .grid-ris .status-conferencia-select.status-lote-ok {
     font-weight: 700;
 }
 .grid-ris .status-conferencia-select.status-danger {
-    background-color: #f8d7da;
+    background-color: light-dark(#f8d7da, #341518);
     border-color: #dc3545;
-    color: #842029;
+    color: light-dark(#842029, #ee8b94);
 }
 .grid-ris .status-conferencia-select.status-warning {
-    background-color: #fff3cd;
-    border-color: #ffc107;
-    color: #664d03;
+    background-color: light-dark(#fff3cd, #362e16);
+    border-color: light-dark(#ffc107, #726231);
+    color: light-dark(#664d03, #eed58b);
 }
 .grid-ris .status-conferencia-select.status-secondary {
-    background-color: #e2e3e5;
+    background-color: light-dark(#e2e3e5, #262a26);
     border-color: #6c757d;
-    color: #41464b;
+    color: light-dark(#41464b, #a9b4c2);
 }
 .grid-ris .status-conferencia-select.status-info {
-    background-color: #cff4fc;
-    border-color: #0dcaf0;
-    color: #055160;
+    background-color: light-dark(#cff4fc, #163035);
+    border-color: light-dark(#0dcaf0, #316772);
+    color: light-dark(#055160, #8bdeee);
 }
-.grid-ris .badge-contraste { background-color: #ffc107; color: #212529; }
+.grid-ris .badge-contraste { background-color: light-dark(#ffc107, #41381b); color: light-dark(#212529, #e6eaf0); }
 .grid-ris .status-conferencia-select.status-contraste {
-    background-color: #fff3cd;
-    border-color: #ffc107;
-    color: #664d03;
+    background-color: light-dark(#fff3cd, #362e16);
+    border-color: light-dark(#ffc107, #726231);
+    color: light-dark(#664d03, #eed58b);
 }
 .grid-ris tbody tr.row-status-contraste td {
-    background-color: #fff3cd !important;
+    background-color: light-dark(#fff3cd, #362e16) !important;
 }
 .resumo-modalidade-chart-card {
     min-height: 100%;
 }
 .resumo-modalidade-chart-card .card-header {
-    background: #f8fafc;
-    border-bottom: 1px solid #e5e7eb;
+    background: light-dark(#f8fafc, #1a1d1a);
+    border-bottom: 1px solid light-dark(#e5e7eb, #2c312c);
     font-size: 0.95rem;
 }
 .filtro-retratil-toggle {
     border-radius: 8px;
     padding: 0.55rem 0.85rem;
-    background: #f8fafc;
+    background: light-dark(#f8fafc, #1a1d1a);
 }
 .filtro-retratil-toggle:hover {
-    background: #eef2f7;
+    background: light-dark(#eef2f7, #1a1d1a);
 }
 .filtro-retratil-chevron {
     transition: transform 0.2s ease;

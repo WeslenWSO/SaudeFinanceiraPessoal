@@ -42,7 +42,7 @@
 }
 .fat-detalhes-label {
     font-weight: 600;
-    color: #475569;
+    color: light-dark(#475569, #8bb4ee);
     flex: 0 0 auto;
     white-space: nowrap;
 }
@@ -50,7 +50,7 @@
     content: ':';
 }
 .fat-detalhes-value {
-    color: #1e293b;
+    color: light-dark(#1e293b, #e6eaf0);
     min-width: 0;
     word-break: break-word;
 }
@@ -63,12 +63,12 @@
 .fat-detalhes-meta {
     margin-top: 0.5rem;
     padding-top: 0.5rem;
-    border-top: 1px solid #e5e9f0;
+    border-top: 1px solid light-dark(#e5e9f0, #2c312c);
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.3rem 0.6rem;
     font-size: 0.78rem;
-    color: #64748b;
+    color: light-dark(#64748b, #8bb4ee);
 }
 .fat-detalhes-section {
     margin-top: 0.75rem;
@@ -906,7 +906,7 @@ function gerarMiniaturas() {
             `;
         } else {
             thumbnail.innerHTML = `
-                <div style="width: 80px; height: 80px; border: 2px solid ${index === indiceAtual ? '#007bff' : '#ddd'}; display: flex; align-items: center; justify-content: center; background: #f8f9fa;">
+                <div style="width: 80px; height: 80px; border: 2px solid ${index === indiceAtual ? '#007bff' : '#ddd'}; display: flex; align-items: center; justify-content: center; background: light-dark(#f8f9fa, #1a1d1a);">
                     <i class="fas fa-file fa-2x text-secondary"></i>
                 </div>
                 <br><small class="text-truncate d-block" style="width: 80px;">${documento.nome.substring(0, 10)}...</small>

@@ -77,6 +77,9 @@
     </ul>
     <div class="smart-nav-sidebar-foot">
       <ul class="smart-nav-menu" style="padding:0;overflow:visible;flex:none;">
+        <li class="smart-nav-item">
+          <button type="button" class="smart-nav-trigger tema-alternar" id="tema-alternar"><i class="fas fa-sun smart-nav-icon"></i> <span>Tema claro</span></button>
+        </li>
         <li class="smart-nav-item smart-nav-has-dropdown">
           <button type="button" class="smart-nav-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="dropdown-empresa" id="trigger-empresa"><i class="fas fa-building smart-nav-icon"></i> {% if request.session.empresa_nome %}{{ request.session.empresa_nome|truncatechars:18 }}{% else %}Empresa{% endif %}</button>
           <ul class="smart-nav-dropdown" id="dropdown-empresa" role="menu" aria-labelledby="trigger-empresa">

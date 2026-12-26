@@ -4,12 +4,12 @@
 <style>
   .cal { table-layout: fixed; min-width: 840px; }
   .cal td { height: 96px; vertical-align: top !important; width: 14.28%; font-size: .8rem; }
-  .cal td.fora { background: #f8f9fa; color: #adb5bd; }
+  .cal td.fora { background: light-dark(#f8f9fa, #1a1d1a); color: #adb5bd; }
   .cal td.hoje { outline: 2px solid #0d6efd; outline-offset: -2px; }
   .cal .num { font-weight: 700; }
-  .cal .item { border-top: 1px dashed #dee2e6; padding-top: 2px; margin-top: 2px; line-height: 1.25; }
+  .cal .item { border-top: 1px dashed light-dark(#dee2e6, #2c312c); padding-top: 2px; margin-top: 2px; line-height: 1.25; }
   .cal .item:first-of-type { border-top: 0; }
-  .cal .local { color: #0d6efd; font-weight: 600; font-size: .7rem; }
+  .cal .local { color: light-dark(#0d6efd, #8bb3ee); font-weight: 600; font-size: .7rem; }
   @media print {
     .no-print, nav, header, footer { display: none !important; }
     .card { border: 0 !important; box-shadow: none !important; }
