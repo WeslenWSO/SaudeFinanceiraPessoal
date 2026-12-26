@@ -71,6 +71,23 @@
                                             Nenhum marcado = <strong>todos os status</strong>. Ctrl+clique para combinar.
                                         </small>
                                     </div>
+                                    <div class="filtro-status-multi" id="filtro-cobranca">
+                                        <span class="form-label d-block">Cobrança</span>
+                                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                                            {% for op in cobranca_opcoes %}
+                                            <label class="form-check form-check-inline mb-0 small">
+                                                <input type="checkbox" class="form-check-input" name="cobranca" value="{{ op.valor }}"
+                                                       {% if op.marcada %}checked{% endif %}>
+                                                {{ op.rotulo }} <span class="text-muted">({{ op.qtd }})</span>
+                                            </label>
+                                            {% empty %}
+                                            <span class="small text-muted">Nenhuma cobrança no período.</span>
+                                            {% endfor %}
+                                        </div>
+                                        <small class="text-muted d-block mt-1">
+                                            Marque uma ou várias. Nenhuma marcada = <strong>todas</strong>.
+                                        </small>
+                                    </div>
                                     <div>
                                         <label for="per_page">Por página</label>
                                         <select id="per_page" name="per_page" class="form-select">

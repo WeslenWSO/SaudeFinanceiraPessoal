@@ -271,6 +271,37 @@ def extrair_filtros_categorizar_baixados(request):
     }
 
 
+SEM_COBRANCA = '__sem__'
+
+
+def _chave_cobranca_exibida(conta) -> str:
+    """Chave do filtro por cobrança: o mesmo texto mostrado na coluna, sem diferenciar maiúsculas."""
+    return (conta.get_cobranca_exibicao() or '').upper() or SEM_COBRANCA
+
+
+def _filtrar_por_cobranca_exibida(contas, selecionadas):
+    """
+    Filtra pela cobrança exibida (do título ou, na falta, da NF vinculada).
+    Devolve (contas filtradas, opções com quantidade dentro dos demais filtros).
+    """
+    marcadas = set(selecionadas)
+    rotulos, qtd, saida = {}, {}, []
+    for conta in contas:
+        chave = _chave_cobranca_exibida(conta)
+        rotulos.setdefault(chave, conta.get_cobranca_exibicao() or 'Sem cobrança')
+        qtd[chave] = qtd.get(chave, 0) + 1
+        if not marcadas or chave in marcadas:
+            saida.append(conta)
+    # Opção marcada continua visível (e desmarcável) mesmo sem títulos no período
+    for chave in marcadas:
+        rotulos.setdefault(chave, 'Sem cobrança' if chave == SEM_COBRANCA else chave)
+    opcoes = [
+        {'valor': c, 'rotulo': r, 'qtd': qtd.get(c, 0), 'marcada': c in marcadas}
+        for c, r in sorted(rotulos.items(), key=lambda x: (x[0] == SEM_COBRANCA, x[0]))
+    ]
+    return saida, opcoes
+
+
 def extrair_filtros_nf_sync_car(request):
     """Filtros da tela de sync autorização/cobrança (vencimento e/ou emissão)."""
     status_list = [
@@ -287,6 +318,7 @@ def extrair_filtros_nf_sync_car(request):
         'vencimento_inicio': (request.GET.get('vencimento_inicio') or '').strip(),
         'vencimento_fim': (request.GET.get('vencimento_fim') or '').strip(),
         'status_list': status_list,
+        'cobrancas': [c.strip() for c in request.GET.getlist('cobranca') if c.strip()],
         'per_page': (request.GET.get('per_page') or '50').strip(),
         'tem_get': bool(request.GET),
     }
@@ -360,7 +392,7 @@ def nf_sync_autorizacao_cobranca_vencimento(request):
             | Q(autorizacao__icontains=filtros['search'])
         )
 
-    qs_list = list(contas)
+    qs_list, cobranca_opcoes = _filtrar_por_cobranca_exibida(contas, filtros['cobrancas'])
     total_com_nf = sum(1 for c in qs_list if c.nota_id)
     paginator = Paginator(qs_list, per_page)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -387,6 +419,7 @@ def nf_sync_autorizacao_cobranca_vencimento(request):
             'per_page': str(per_page),
         },
         'status_choices': ContaAReceber.STATUS_CHOICES,
+        'cobranca_opcoes': cobranca_opcoes,
         'total_listados': len(qs_list),
         'total_com_nf': total_com_nf,
     }
