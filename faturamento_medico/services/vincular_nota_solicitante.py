@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import lru_cache
 
 from django.urls import reverse
 
-from faturamento_medico.services.atualizar_faturamento_convenio import _similaridade
+from faturamento_medico.services.atualizar_faturamento_convenio import (
+    _normalizar_texto,
+    _similaridade,
+)
 from notasfiscais.models import NotaFiscalServico
 
 JANELA_DIAS_ANTES_EXAME = 20
@@ -114,16 +117,46 @@ def _nome_paciente_nota(nota: NotaFiscalServico) -> str:
     return cliente
 
 
+@lru_cache(maxsize=16384)
+def _perfil_nome(nome: str) -> tuple[str, Counter]:
+    norm = _normalizar_texto(nome)
+    return norm, Counter(norm)
+
+
+def _nomes_similares(a: str, b: str) -> bool:
+    """
+    Mesmo resultado de `_similaridade(a, b) >= SIMILARIDADE_MIN_PACIENTE`, porém barato:
+    descarta antes, pelo teto teórico do ratio (tamanho e letras em comum), os pares que
+    não têm como atingir o mínimo.
+    """
+    na, letras_a = _perfil_nome(a)
+    nb, letras_b = _perfil_nome(b)
+    if not na or not nb:
+        return False
+    if na in nb or nb in na:
+        return True
+    soma = len(na) + len(nb)
+    if 2.0 * min(len(na), len(nb)) / soma < SIMILARIDADE_MIN_PACIENTE:
+        return False
+    comuns = 0
+    for letra, qtd in letras_a.items():
+        outra = letras_b.get(letra, 0)
+        comuns += qtd if qtd < outra else outra
+    if 2.0 * comuns / soma < SIMILARIDADE_MIN_PACIENTE:
+        return False
+    return _similaridade(a, b) >= SIMILARIDADE_MIN_PACIENTE
+
+
 def _nota_coincide_paciente(nota: NotaFiscalServico, nome_paciente: str) -> bool:
     if not (nome_paciente or '').strip() or nome_paciente == '-':
         return False
     cliente = (nota.cliente or '').strip()
-    if cliente and _similaridade(nome_paciente, cliente) >= SIMILARIDADE_MIN_PACIENTE:
+    if cliente and _nomes_similares(nome_paciente, cliente):
         return True
     paciente_nota = _nome_paciente_nota(nota)
     if not paciente_nota:
         return False
-    return _similaridade(nome_paciente, paciente_nota) >= SIMILARIDADE_MIN_PACIENTE
+    return _nomes_similares(nome_paciente, paciente_nota)
 
 
 def _forma_pagamento_car_nota(nota: NotaFiscalServico) -> str:
@@ -492,6 +525,36 @@ def resolver_notas_faturamento_acerto(
         faturamento.nome or '',
         data_exame,
         faturamento.nota_fiscal,
+    )
+
+
+def _serializar_nota_so_valor(nota: NotaFiscalServico, manual: bool = False) -> dict:
+    return {
+        'valor_liquido': _decimal_para_json(nota.valor_liquido),
+        'valor_bruto': _decimal_para_json(nota.valor_bruto),
+    }
+
+
+def valor_nf_faturamento_grade(
+    empresa_id: int | None,
+    faturamento,
+    notas_por_data: dict[date, list[NotaFiscalServico]],
+) -> Decimal | None:
+    """
+    Valor das NFs do faturamento, com a mesma regra de resolver_notas_faturamento_acerto,
+    usando notas já carregadas para o período inteiro (evita recarregar a cada linha).
+    """
+    if not empresa_id or faturamento is None:
+        return None
+    return valor_total_notas_serializadas(
+        resolver_notas_linha(
+            notas_por_data,
+            empresa_id,
+            faturamento.nome or '',
+            faturamento.data or None,
+            faturamento.nota_fiscal,
+            serializar_fn=_serializar_nota_so_valor,
+        )
     )
 
 

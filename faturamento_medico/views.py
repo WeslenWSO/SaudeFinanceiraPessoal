@@ -2871,6 +2871,20 @@ def _render_listar_faturamentos(request, *, empresa_id, tem_filtros_url: bool):
     def _modalidade_item(faturamento, item=None):
         return _modalidade_faturamento_item(faturamento, item)
 
+    # NFs do período inteiro carregadas uma única vez (recarregar por linha estourava o timeout)
+    from faturamento_medico.services.vincular_nota_solicitante import (
+        carregar_notas_por_data,
+        valor_nf_faturamento_grade,
+    )
+
+    notas_periodo = {}
+    datas_fat = [f.data for f in faturamentos if f.data]
+    if empresa_id and datas_fat:
+        try:
+            notas_periodo = carregar_notas_por_data(empresa_id, min(datas_fat), max(datas_fat))
+        except Exception:
+            logger.exception('ftlistar carregar notas falhou empresa=%s', empresa_id)
+
     for faturamento in faturamentos:
         itens = list(faturamento.itens_servico.all())
         tem_lote_interno = faturamento_tem_lote_interno(
@@ -2929,16 +2943,11 @@ def _render_listar_faturamentos(request, *, empresa_id, tem_filtros_url: bool):
             from faturamento_medico.services.valor_pago_exibicao import (
                 mapear_valor_pago_itens_grade,
             )
-            from faturamento_medico.services.vincular_nota_solicitante import (
-                resolver_notas_faturamento_acerto,
-                valor_total_notas_serializadas,
-            )
 
             only_items = [row[0] for row in itens_filtrados]
             nf_val = None
             try:
-                notas_ft = resolver_notas_faturamento_acerto(empresa_id, faturamento)
-                nf_val = valor_total_notas_serializadas(notas_ft)
+                nf_val = valor_nf_faturamento_grade(empresa_id, faturamento, notas_periodo)
             except Exception:
                 nf_val = None
             vp_map_ft = mapear_valor_pago_itens_grade(only_items, nf_val)
