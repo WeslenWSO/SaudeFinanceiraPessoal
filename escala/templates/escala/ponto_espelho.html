@@ -17,9 +17,31 @@
   .esp tr.saldo-ant td { background: light-dark(#f1f3f5, #1a1d1a); font-size: .85em; color: light-dark(#495057, #a9b4c2); }
   .kpi { border-radius: .5rem; padding: .6rem 1rem; background: light-dark(#fff, #121412); border: 1px solid light-dark(#dee2e6, #2c312c); }
   .kpi .v { font-size: 1.25rem; font-weight: 700; }
-  @media print { .no-print, nav, header, footer { display: none !important; } }
+  /* Impressão: o mês inteiro em uma folha A4 deitada */
+  @page { size: A4 landscape; margin: 7mm; }
+  @media print {
+    .no-print, nav, header, footer, .alert-dismissible, .smart-nav-expand-fab { display: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body, #app-wrapper, #app-content, #app-content > main, .esp-pagina {
+      width: 100% !important; max-width: none !important; min-height: 0 !important; height: auto !important;
+      margin: 0 !important; padding: 0 !important; background: #fff !important;
+    }
+    .esp-pagina h1 { font-size: 12pt; }
+    .esp-pagina .small { font-size: 7.5pt; }
+    .esp-pagina .alert { padding: 1mm 2mm !important; margin-bottom: 2mm !important; font-size: 8pt; }
+    .esp-kpis { flex-wrap: nowrap !important; margin-bottom: 2mm !important; }
+    .kpi { flex: 1; padding: 1mm 2.5mm; }
+    .kpi .v { font-size: 10pt; line-height: 1.2; }
+    .esp-pagina .card, .esp-pagina .table-responsive { overflow: visible !important; border: 0; border-radius: 0; box-shadow: none !important; }
+    .esp { width: 100%; }
+    .esp td, .esp th { font-size: 7.5pt !important; line-height: 1.1; padding: .5mm 1mm !important; }
+    .esp thead th { white-space: normal !important; color: #fff !important; font-size: 6.5pt !important; letter-spacing: 0; }
+    .esp th:last-child, .esp td:last-child { width: 25%; white-space: normal; }
+    .esp tr { break-inside: avoid; }
+    .esp tfoot { display: table-row-group; } /* total só no fim, não em toda página */
+  }
 </style>
-<div class="container-fluid px-4 py-3">
+<div class="container-fluid px-4 py-3 esp-pagina">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <div>
       <h1 class="h5 mb-0">Espelho de ponto — {{ func.nome }}</h1>
@@ -60,7 +82,7 @@
   </div>
   {% endif %}
 
-  <div class="d-flex flex-wrap gap-2 mb-3">
+  <div class="d-flex flex-wrap gap-2 mb-3 esp-kpis">
     <div class="kpi"><div class="small text-muted">Trabalhada / Prevista</div><div class="v">{{ tot.trabalhado }} / {{ tot.previsto }}</div></div>
     <div class="kpi"><div class="small text-muted">Saldo do mês</div><div class="v {% if saldo > 0 %}text-success{% elif saldo < 0 %}text-danger{% endif %}">{{ saldo_fmt }}</div></div>
     <div class="kpi"><div class="small text-muted">Banco de horas {% if fechamento %}após o fechamento{% else %}acumulado{% endif %}</div><div class="v {% if acumulado > 0 %}text-success{% elif acumulado < 0 %}text-danger{% endif %}">{{ acumulado_fmt }}</div></div>
